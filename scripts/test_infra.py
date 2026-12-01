@@ -3058,6 +3058,19 @@ check("MAC-17 FF 주간표가 덮는 날짜에 같은 지표가 없으면 일정
 _st = {(e["type"], e["date"]) for e in _mac._STATIC_EVENTS}
 check("MAC-18 정적 일정 정정: 2026-12 FOMC 는 12-09(12-16 아님) · 11월 CPI 11-10",
       ("FOMC", "2026-12-09") in _st and ("FOMC", "2026-12-16") not in _st and ("CPI", "2026-11-10") in _st)
+# MAC-19 (12-02 공식 자료 전수 대조): 2027 전 기간 · 12월 PPI 12-15 · 외부 FOMC 의 옛 2027 일정(10-27·12-08) 차단
+check("MAC-19a 정적 일정 2027 정정(CPI 01-13·PPI 12-15/01-14·PCE 03-31) · 연말까지 지표별 월 1건",
+      {("CPI", "2027-01-13"), ("PPI", "2026-12-15"), ("PPI", "2027-01-14"), ("PCE", "2027-03-31"),
+       ("FOMC", "2027-11-17"), ("NFP", "2027-12-03")} <= _st
+      and not {("CPI", "2027-01-14"), ("PPI", "2026-12-09"), ("PCE", "2027-03-26"), ("FOMC", "2027-10-27")} & _st
+      and all(sum(1 for t, d in _st if t == k and d.startswith("2027-")) == 12 for k in ("CPI", "PPI", "NFP", "PCE", "ISM")))
+_old27 = [_mm._ev(_mm.date.fromisoformat(d), "FOMC", "FOMC 금리결정") for d in ("2026-12-09", "2027-10-27", "2027-12-08")]
+with _pm.object(_mm, "_fetch_fomc_calendar", return_value=_old27), _pm.object(_mm.db, "set_meta", lambda *a, **k: None):
+    _cal19 = _mm.refresh_macro_calendar(_mm_conn)
+_f19 = [e["date"] for e in _cal19 if e["type"] == "FOMC"]
+check("MAC-19b 외부 목록의 옛 2027 FOMC(10-27 전략회의·12-08 이동)는 버리고 공식 2027 일정 · 2026-12-09 유지",
+      "2027-10-27" not in _f19 and "2027-12-08" not in _f19 and "2027-11-17" in _f19
+      and "2026-12-09" in _f19 and any(e["type"] == "FOMC_MIN" and e["date"] == "2027-12-08" for e in _cal19))
 # ─── NEWS-CMP*: 뉴스 압축 항목 (2026-10-09 대표 요청) ─────────────────────
 # "코인별 뉴스를 더 함축해서 시세와 관련된 최고 중요내용만 · 핵심 키워드 + 그래서 오른다/내린다 ·
 # 최대한 여러 코인 · 시총 200위 안쪽만". 항목 = 최대 3줄, 줄마다 32칸 이내.

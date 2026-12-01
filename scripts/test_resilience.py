@@ -1807,6 +1807,15 @@ check("카드14-T4j: 미추적 base 는 폴백을 봉쇄한 채 드롭(오귀속
 check("카드14-T4k: 숫자-only 회귀(T4e 계승) - 100 USD 는 base 가 아니고 $4/USDT 는 드롭",
       tgs.match_symbol("Buy ETH now. Risk: 100 USD per trade", _known_pair) == "ETH"
       and tgs.match_symbol("GEM: $4/USDT breakout", _known_pair) is None)
+# 2026-12-02 실측 오귀속: 대문자 제목 속 영단어가 티커로 잡혀 CAP 뉴스가 실제 발송.
+_known_caps = ["BTC", "CAP", "DATA", "ZAMA"]
+check("카드14-T4l: 대문자 문구 속 무표식 토큰은 티커가 아니다(CAP/DATA 오귀속)",
+      tgs.match_symbol("$TOTAL MARKET CAP:\nbreaking a wedge", _known_caps) is None
+      and tgs.match_symbol("U.S. TREASURY YIELDS JUMP FOLLOWING LATEST ECONOMIC DATA", _known_caps) is None
+      and tgs.match_symbol("$CAP breaking out", _known_caps) == "CAP"
+      and tgs.match_symbol("#BTC Market Analysis\nBTC is at 60,514", _known_caps) == "BTC"
+      and tgs.match_symbol("$ZAMA is going for new highs.", _known_caps) == "ZAMA"
+      and tgs.match_symbol("BTC 진입 60000", _known_caps) == "BTC")
 
 # ── T5: 기본 OFF·빈 화이트리스트면 아무 일도 일어나지 않는다(핵심 안전장치) ──
 TEST_DB_TG = "cache/_test_resilience_telegram.db"

@@ -474,8 +474,37 @@ def match_symbol(text: str, symbols) -> Optional[str]:
         pat = _pattern_cache.get(sym)
         if pat is None:
             pat = _pattern_cache[sym] = _symbol_pattern(sym)
-        if pat.search(text):
+        if any(not _in_caps_phrase(text, m, sym) for m in pat.finditer(text)):
             found.add(sym)
             if len(found) > 1:
                 return None   # 모호 — 조기 탈출
     return next(iter(found)) if len(found) == 1 else None
+
+
+# 2026-12-02 실측 오귀속: 전수 스캔 폴백이 대문자 제목 속 영단어를 티커로 잡았다 —
+# "$TOTAL MARKET CAP:" → CAP 코인 뉴스가 실제 발송됐고, "...LATEST ECONOMIC DATA"
+# → DATA 로 귀속. 무표식(무 $·#·KRW-·페어) 토큰이 대문자 단어 3개 이상이 이어진
+# 문구(본인 외 영단어 2개 이상) 속에 있으면 대문자 문구의 일부로 보고 버린다(정밀도 우선).
+# 단, 그 문구에 매매 용어(LONG·BUY 등)가 있으면 시그널 머리글("ETH LONG SETUP")이라
+# 티커로 인정한다. 2단어("ETH LONG")는 문구로 보지 않는다(T4f·T4g 계약).
+_CAPS_RUN = re.compile(
+    r"(?<![A-Za-z0-9\-])[$#]?[A-Z0-9]*[A-Z][A-Z0-9]*(?:[ \t]+[$#]?[A-Z0-9]*[A-Z][A-Z0-9]*)*(?![A-Za-z0-9])")
+_TRADE_WORDS = {"LONG", "SHORT", "BUY", "SELL", "ENTRY", "SIGNAL", "SETUP", "TP", "SL",
+                "TARGET", "TARGETS", "STOP", "LEVERAGE", "SPOT", "FUTURES", "TRADE"}
+
+
+def _in_caps_phrase(text: str, m: "re.Match", sym: str) -> bool:
+    tok = m.group(0)
+    start = m.start()
+    if tok != sym or (start > 0 and text[start - 1] in "#$"):
+        return False            # $·KRW-·#·페어 접미 = 티커 표식 — 문구가 아니다
+    for run in _CAPS_RUN.finditer(text):
+        if run.start() <= start and m.end() <= run.end():
+            words = [w.lstrip("$#") for w in run.group(0).split()]
+            if _TRADE_WORDS & set(words):
+                return False
+            # 레버리지(10X)·견적통화(USDT/PERP)·숫자 섞인 토큰은 '영단어'로 세지 않는다
+            plain = [w for w in words if w != sym and w.isalpha() and len(w) >= 3
+                     and w not in _QUOTE_ONLY and w != "PERP"]
+            return len(plain) >= 2
+    return False
