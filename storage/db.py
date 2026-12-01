@@ -2184,10 +2184,15 @@ def get_author_advanced_stats(conn, author: str) -> dict:
 def get_deletion_check_candidates(conn, limit: int, recheck_after_sec: float) -> list:
     """삭제 확인 대상 - 종결(touched/expired) + post_url 보유 + 아직 삭제 미확정
     + (미확인이거나 확인한 지 오래됨) 레벨. 미확인 우선, 그다음 오래전에 수집된
-    순(오래된 글일수록 삭제 위험이 누적돼 있을 가능성이 높음)."""
+    순(오래된 글일수록 삭제 위험이 누적돼 있을 가능성이 높음).
+
+    TradingView 글만 대상이다(12-01 리뷰): 텔레그램 글(t.me)은 삭제 여부를 판정할 수 없어
+    확인 시각이 찍히지 않는데, 미확인 우선 정렬 탓에 그 5건이 매번 대기열 맨 앞을 차지해
+    10-07 이후 삭제 확인이 통째로 멈춰 있었다."""
     return [dict(r) for r in conn.execute(
         """SELECT id, post_url, author FROM levels
            WHERE status IN ('touched','expired') AND post_url IS NOT NULL
+             AND COALESCE(source, 'tradingview') = 'tradingview'
              AND (deleted IS NULL OR deleted = 0)
              AND (deleted_checked_at IS NULL OR deleted_checked_at < ?)
            ORDER BY (deleted_checked_at IS NOT NULL), collected_at ASC

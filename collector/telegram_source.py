@@ -348,6 +348,12 @@ def _fetch_posts_impl(channel: str, timeout: float, max_age_hours: Optional[floa
             seen.add(p["url"])
             unique.append(p)
     posts = unique
+    # 진단용(12-01): 채널이 조용한 건지 글 형식이 바뀐 건지 로그만으로 가르기 위해
+    # 페이지의 글 블록 수 · 본문이 읽힌 글 수 · 가장 최근 글 나이를 남긴다.
+    n_blocks = html_text.count("data-post=")
+    n_parsed = len(posts)
+    _ages = [p["age_minutes"] for p in posts if p["age_minutes"] is not None]
+    newest_h = (min(_ages) / 60.0) if _ages else None
 
     # 연령 필터 — 시각을 못 뽑은 글은 관대하게 통과(tradingview.py 와 같은 철학:
     # 수집 단계 손실을 최소화하고 판단은 후단에 맡긴다).
@@ -360,7 +366,8 @@ def _fetch_posts_impl(channel: str, timeout: float, max_age_hours: Optional[floa
     posts.sort(key=lambda p: p["published_at"] or 0.0, reverse=True)
     limit = max(1, int(max_posts or 20))
     posts = posts[:limit]
-    logger.info("[tg] %s: %d건 수집", channel, len(posts))
+    logger.info("[tg] %s: %d건 수집 (페이지 글 %d · 본문 읽힘 %d · 최신 글 %s)", channel, len(posts),
+                n_blocks, n_parsed, "시각 미상" if newest_h is None else f"{newest_h:.0f}시간 전")
     return posts
 
 

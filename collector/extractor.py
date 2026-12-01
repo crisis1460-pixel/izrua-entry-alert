@@ -377,11 +377,17 @@ def _to_float(s: str) -> Optional[float]:
         return None
 
 
+_K_SUFFIX = re.compile(r"(?<![A-Za-z0-9.,])(\$?)([0-9]{1,3}(?:\.[0-9]{1,3})?)[kK](?![A-Za-z0-9])")
+
+
 def _clean(text: str) -> str:
     """숫자 오인 유발 토큰을 먼저 지운다(레버리지/R배수/퍼센트/연도/목록마커/라벨 서수).
 
     공통 원칙: **가격이 아닌 숫자**를 가격 탐색 전에 없앤다. 남기면 라벨 뒤 창에서
     가장 왼쪽 숫자로 잡혀 그대로 진입가·목표가가 된다(전부 실사고 이력이 있다)."""
+    # 천 단위 접미사 "95K"·"62.7k" → 95000·62700 (12-01 리뷰: 95 로 읽혀 sanity 에서 글이 통째로
+    # 탈락 — BTC 글 다수). 가격 정규식(_NUM)을 건드리지 않고 여기서 풀어 쓴다(ReDoS 방어 유지).
+    text = _K_SUFFIX.sub(lambda m: f"{m.group(1)}{float(m.group(2)) * 1000:.0f}", text)
     text = _LEVERAGE_LABEL.sub(" ", text)  # "Leverage x 5-10-20" (2026-09-27, 레버리지 템플릿)
     text = _LEVERAGE.sub(" ", text)
     text = _RR_RATIO.sub(" ", text)     # "RR 1:1.5"·"R/R:2" (2026-09-27, 772·656)

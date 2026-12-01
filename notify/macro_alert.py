@@ -222,8 +222,13 @@ def due_events(events: list, now: float, types, window_min: float, sent: set) ->
 # 발표일의 기준 = ForexFactory 실제 일정(10-09 리뷰: monitor/macro 규칙 일정 "둘째 화요일+1일" 이
 # 정적 일정표와 매달 하루씩 어긋남 — CPI 11-11 vs 11-12, NFP 2027-01-01(공휴일) vs 01-08 → 중요 알림이
 # 하루 일찍 나갈 수 있었다). FF 의 '대표 행' 제목으로 타입·시각을 정한다. FF 를 못 받으면 규칙 일정 폴백.
-_FF_ANCHOR = {"CPI y/y": "CPI", "Non-Farm Employment Change": "NFP", "Federal Funds Rate": "FOMC",
+# 12-01 리뷰: 11월 FF 주간표에 'CPI y/y' 행이 없어(CPI m/m·Core CPI m/m 만) CPI 를 못 찾고 틀린
+# 일정표 날짜(11-12, 실제 11-10)로 폴백 → 알림이 이틀 늦게 나갔다. 타입당 대표 제목을 여럿 둔다.
+_FF_ANCHOR = {"CPI y/y": "CPI", "CPI m/m": "CPI", "Core CPI m/m": "CPI",
+              "Non-Farm Employment Change": "NFP", "Unemployment Rate": "NFP",
+              "Federal Funds Rate": "FOMC", "FOMC Statement": "FOMC",
               "PPI m/m": "PPI", "Core PCE Price Index m/m": "PCE"}
+_MATCH_SEC = 4 * 86400   # 일정표 ↔ FF 같은 지표로 보는 날짜 차(12-01: 2일 → 4일, 이틀 어긋남 실측)
 _LABEL = {"CPI": "CPI 소비자물가", "NFP": "비농업 고용", "FOMC": "FOMC 금리결정",
           "PPI": "PPI 생산자물가", "PCE": "PCE 물가"}
 META_FF_CACHE = "macro_ff_week_cache"
@@ -241,9 +246,22 @@ def ff_events(rows: list) -> list:
             d = datetime.fromisoformat(str(e.get("date")))
         except ValueError:
             continue
+        if any(o["type"] == tp and o["date"] == d.date().isoformat() for o in out):
+            continue   # 같은 날 같은 지표의 다른 대표 행(CPI m/m·y/y) — 한 번만
         out.append({"type": tp, "date": d.date().isoformat(), "label": _LABEL.get(tp, tp),
                     "_utc": d.astimezone(timezone.utc)})
     return out
+
+
+def _ff_span(rows: list):
+    """FF 주간표가 덮는 UTC 시각 범위 (min, max). 못 구하면 None."""
+    ts = []
+    for e in rows or []:
+        try:
+            ts.append(datetime.fromisoformat(str(e.get("date"))).astimezone(timezone.utc).timestamp())
+        except (ValueError, TypeError):
+            continue
+    return (min(ts), max(ts)) if ts else None
 
 
 def _cached_rows(conn, now: float) -> Optional[list]:
@@ -283,24 +301,31 @@ def maybe_send_macro_prealert(db_path: str, now: Optional[float] = None) -> str:
                 sent = set(json.loads(db.get_meta(conn, META_SENT) or "[]"))
             except (TypeError, ValueError):
                 sent = set()
-            # 규칙 일정상 ±2일 안에 대상 지표가 있을 때만 FF 를 본다(평소 회차는 네트워크 0).
+            # 일정표상 ±4일 안에 대상 지표가 있을 때만 FF 를 본다(평소 회차는 네트워크 0).
             cal = [ev for ev in macro.get_macro_events(conn) if ev.get("type") in types]
             near = [ev for ev in cal if (macro.event_datetime_utc(ev) is not None
-                    and abs(macro.event_datetime_utc(ev).timestamp() - now) <= 2 * 86400)]
+                    and abs(macro.event_datetime_utc(ev).timestamp() - now) <= _MATCH_SEC)]
             if not near:
                 return "skipped"
             rows = _cached_rows(conn, now)
-            ff = ff_events(rows or [])
-            # 일정표 이벤트마다: FF 에 같은 타입이 ±2일 안에 있으면 FF 시각(실제 일정), 없으면 일정표 시각.
-            # (10-09 최종 리뷰: 지난주 FF 캐시·제목 변경·행 누락 때 알림이 통째로 빠지던 문제 — 타입별
-            # 매칭으로 바꿔 FF 가 확인해 주지 못하면 일정표로 폴백.) 중복 방지 키는 '타입|연-월'
-            # (CPI·NFP·FOMC 는 월 1회 이하) — FF·일정표 날짜가 하루 달라도 같은 달이면 한 번만.
-            todo, used = [], set()
+            ff = [f for f in ff_events(rows or []) if f["type"] in types]
+            span = _ff_span(rows or [])
+            # 후보 = ① FF 가 알려 준 실제 일정(일정표 날짜와 달라도 그대로 쓴다 — 12-01 리뷰: 일정표가
+            # 이틀 늦으면 실제 발표 30분 전에는 '근처'가 아니어서 알림이 아예 안 나갔다)
+            # ② FF 로 확인되지 않은 일정표 이벤트(FF 장애·제목 변경 대비 폴백). 단 FF 주간표가 그 날짜를
+            # 덮고 있는데 같은 지표가 없으면 일정표 쪽이 틀린 것 — 보내지 않는다(유령 일정 방지).
+            # 중복 방지 키는 '타입|연-월'(CPI·NFP·FOMC 는 월 1회 이하).
+            cands = [(f, f["_utc"]) for f in ff]
             for ev in near:
                 cal_utc = macro.event_datetime_utc(ev)
-                m = [f for f in ff if f["type"] == ev["type"]
-                     and abs(f["_utc"].timestamp() - cal_utc.timestamp()) <= 2 * 86400]
-                pick, pick_utc = (m[0], m[0]["_utc"]) if m else (ev, cal_utc)
+                if any(f["type"] == ev["type"] and abs(f["_utc"].timestamp() - cal_utc.timestamp()) <= _MATCH_SEC
+                       for f in ff):
+                    continue
+                if span and span[0] <= cal_utc.timestamp() <= span[1]:
+                    continue
+                cands.append((ev, cal_utc))
+            todo, used = [], set()
+            for pick, pick_utc in cands:
                 key = f"{pick['type']}|{pick['date'][:7]}"
                 if key in sent or key in used:
                     continue

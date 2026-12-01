@@ -367,7 +367,12 @@ def build_universe(force: bool = False) -> list:
         raise
 
     # CoinGecko top 결과를 symbol → meta 로 인덱싱 (Upbit 스캔 후 조회)
-    cg_meta = {c["symbol"]: c for c in top if c["symbol"] not in STABLECOINS}
+    # 같은 티커가 둘이면 먼저 나온(시총 상위) 코인을 쓴다 — 뒤의 동명 코인이 덮어쓰면
+    # 가격·순위가 엉뚱해져 동명이인 가드가 진짜 업비트 코인을 수집에서 빼 버린다(12-01 리뷰).
+    cg_meta = {}
+    for c in top:
+        if c["symbol"] not in STABLECOINS:
+            cg_meta.setdefault(c["symbol"], c)
 
     # Upbit KRW 전체 마켓이 유니버스의 기반. 스테이블코인은 제외.
     universe = []

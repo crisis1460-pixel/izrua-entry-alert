@@ -630,8 +630,24 @@ check("TRUNC-2 한 번 연 글은 같은 프로세스에서 다시 열지 않음
 tradingview._collect_for_ticker = lambda *a, **k: ([_tr_idea(f"b{n}", "long", 500, age_h=n + 1) for n in range(12)], False)
 tradingview.set_detail_skip_urls(set())
 tradingview.fetch_ideas("BTC", 5.0, max_age_hours=168)
-check("TRUNC-3 심볼당 상한(6회) · 최신 글부터", [u.rsplit("/", 2)[1] for u in _tr_calls] == [f"b{n}" for n in range(6)])
+check("TRUNC-3 심볼당 상한(8회) · 최신 글부터", [u.rsplit("/", 2)[1] for u in _tr_calls] == [f"b{n}" for n in range(8)])
 tradingview.pop_detail_visited()
+# TRUNC-4~5 (12-01 리뷰): 실패한 상세는 '확인 완료'로 기록하지 않음(다음 회차 재시도) ·
+# 아직 잘린 글은 truncated 표시(호출부가 저장하지 않음), 전문 받은 글·숏·짧은 글은 표시 없음
+tradingview._collect_for_ticker = lambda *a, **k: ([
+    _tr_idea("ok", "long", 500, age_h=1), _tr_idea("fail", "long", 500, age_h=2),
+    _tr_idea("seen2", "long", 500, age_h=3), _tr_idea("short2", "short", 500), _tr_idea("full2", "long", 300)], False)
+def _tr_detail2(url, timeout):
+    return (None, False) if "/fail/" in url else ({"description": "a" * 500 + " Entry at $68.95"}, False)
+tradingview._fetch_detail = _tr_detail2
+tradingview.reset_detail_budget()
+tradingview.set_detail_skip_urls({"https://www.tradingview.com/chart/X/seen2/"})
+_tr_o4 = {i["title"]: i for i in tradingview.fetch_ideas("SOL", 5.0, max_age_hours=168)}
+_tr_v4 = [u.rsplit("/", 2)[1] for u in tradingview.pop_detail_visited()]
+check("TRUNC-4 상세 실패 글은 확인 완료로 기록하지 않음(전문 받은 글만 기록)", _tr_v4 == ["ok"])
+check("TRUNC-5 잘린 채 남은 글만 truncated 표시(실패·이미 본 글·숏) — 전문 받은 글·짧은 글은 없음",
+      _tr_o4["tfail"].get("truncated") and _tr_o4["tseen2"].get("truncated") and _tr_o4["tshort2"].get("truncated")
+      and not _tr_o4["tok"].get("truncated") and not _tr_o4["tfull2"].get("truncated"))
 tradingview._collect_for_ticker, tradingview._fetch_detail, tradingview.time.sleep = _o_cft, _o_fd, _o_sleep
 tradingview.set_detail_skip_urls(set())
 tradingview.reset_detail_budget()

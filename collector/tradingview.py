@@ -639,6 +639,16 @@ def _wants_full_text(idea: dict, max_age_hours: Optional[float], now: float) -> 
     return True
 
 
+_degrade_warned_flag = False
+
+
+def _degrade_warned() -> bool:
+    """강등 경보를 이번 프로세스에서 이미 냈는가(처음이면 False 를 돌려주고 표시)."""
+    global _degrade_warned_flag
+    was, _degrade_warned_flag = _degrade_warned_flag, True
+    return was
+
+
 def set_detail_skip_urls(urls) -> None:
     """잘림 보강에서 상세 방문을 건너뛸 URL 집합(이미 수집됐거나 한 번 열어 본 글)."""
     global _detail_skip_urls
@@ -690,6 +700,8 @@ def reset_detail_budget() -> None:
     global _cycle_detail_used, _cycle_profile_used, _hard_block_seen, _hard_block_status
     _cycle_detail_used = 0
     _cycle_profile_used = 0
+    global _degrade_warned_flag
+    _degrade_warned_flag = False
     _hard_block_seen = False
     _hard_block_status = None
 
@@ -746,41 +758,35 @@ def _fetch_ideas_impl(symbol: str, timeout: float, max_age_hours: Optional[float
     ideas = unique
 
     # 상세 보강 (심볼당 + 주기 전역 이중 예산, 방문 간 1초 — 그 외 페이싱은 호출부 몫)
+    # ① 종전 강등 보강(본문 없음·시각 없음·boundary)을 원래 순서로 먼저 — 예산 우선권 유지.
+    # ② 잘림 보강(2026-12-01)은 그 뒤 최신 글부터.
     budget = max(0, int(max_detail_fetch or 0))
     trunc_budget = max(0, _TRUNC_SYMBOL_BUDGET)
     _now0 = time.time()
+    plan = [(i, False) for i in ideas if _needs_detail(i)][:budget]
+    _planned = {id(i) for i, _ in plan}
+    if trunc_budget > 0:
+        cands = [i for i in ideas if id(i) not in _planned and _wants_full_text(i, max_age_hours, _now0)]
+        cands.sort(key=lambda i: i.get("published_at") or 0.0, reverse=True)
+        plan += [(i, True) for i in cands[:trunc_budget]]
     visited_any = False
-    # 잘림 보강은 최신 글부터(심볼당 상한 안에서 새 글 우선). 종전 강등 보강 순서는 그대로.
-    order = sorted(ideas, key=lambda i: i.get("published_at") or 0.0, reverse=True)
-    for idea in order:
-        is_trunc = False
-        if _needs_detail(idea):
-            if budget <= 0:
-                continue
-        elif trunc_budget > 0 and _wants_full_text(idea, max_age_hours, _now0):
-            is_trunc = True
-        else:
-            continue
+    for idea, is_trunc in plan:
         if _cycle_detail_used >= _CYCLE_DETAIL_BUDGET:
             logger.warning(
                 "[tv] 주기 전역 상세 예산(%d회) 소진 - %s 상세 보강 생략 "
                 "(목록 강등 폭주 방어: reset_detail_budget() 전까지 상세 방문 중단)",
                 _CYCLE_DETAIL_BUDGET, symbol)
             break
-        if _cycle_detail_used == 0 and not is_trunc:
-            # 정상 JSON 경로에서는 상세 방문 0회가 기본 — 0→양수 전환은 목록 스키마
-            # 변경/boundary 강등 신호일 수 있으므로 집계 경보를 남긴다.
+        if not is_trunc and not _degrade_warned():
+            # 정상 JSON 경로에서는 강등 보강 0회가 기본 — 0→양수 전환은 목록 스키마
+            # 변경/boundary 강등 신호일 수 있으므로 집계 경보를 남긴다(잘림 보강과 무관).
             logger.warning("[tv] 강등 감지 가능: 이번 주기 첫 상세 방문 발생 - symbol=%s", symbol)
         if visited_any:
             time.sleep(_DETAIL_SLEEP_SEC)
         visited_any = True
-        if is_trunc:
-            trunc_budget -= 1
-            _detail_visited.append(idea["url"])
-            _detail_skip_urls.add(idea["url"])
-        else:
-            budget -= 1
         _cycle_detail_used += 1
+        if is_trunc:
+            _detail_skip_urls.add(idea["url"])   # 이번 프로세스에서는 다시 열지 않는다
         try:
             detail, blocked = _fetch_detail(idea["url"], timeout)
         except Exception as e:
@@ -793,6 +799,11 @@ def _fetch_ideas_impl(symbol: str, timeout: float, max_age_hours: Optional[float
         if not detail:
             continue
         d_desc = detail.get("description")
+        if is_trunc and d_desc:
+            # 전문을 실제로 받은 글만 '확인 완료'로 기록한다(12-01 리뷰: 실패·차단까지 기록하면
+            # 9일간 재시도가 막혀 그 글을 영영 잃는다). 상세가 더 길지 않으면 원래 500자 글.
+            _detail_visited.append(idea["url"])
+            idea["_full_text"] = True
         if d_desc and len(d_desc) > len(idea.get("description") or ""):
             idea["description"] = d_desc
         if idea.get("published_at") is None and detail.get("published_at"):
@@ -803,6 +814,12 @@ def _fetch_ideas_impl(symbol: str, timeout: float, max_age_hours: Optional[float
         if idea.get("direction") is None and detail.get("direction"):
             idea["direction"] = detail["direction"]
         idea.pop("_partial", None)
+
+    # 아직 잘린 채인 글 표시 — 호출부가 저장하지 않는다(12-01 리뷰: 잘린 본문으로 다시 저장하면
+    # 전문으로 얻은 TP·손절을 다음 회차에 지우거나, 숫자 중간에서 잘린 진입가로 중복 레벨이 생긴다).
+    for idea in ideas:
+        if not idea.pop("_full_text", False) and _TRUNC_SYMBOL_BUDGET > 0 and _is_truncated(idea):
+            idea["truncated"] = True
 
     # 시각 재계산 + 내부 마킹 제거
     now = time.time()

@@ -2969,8 +2969,8 @@ check("MAC-8 코인 시장 영향: 낮으면 상승·높으면 하락 가능성 
       and "발표 직후 급등락" not in _m_cpi and "📈 코인 시장 영향" in _m_cpi)
 from datetime import date as _dmac
 _fixed = {(e["type"], e["date"]) for e in _mac._apply_static_dates(_mac._generate_rule_events(_dmac(2026, 10, 1), 6))}
-check("MAC-9 일정: 규칙 날짜가 공식 일정표와 다르면 공식 날짜(CPI 11-12·NFP 2027-01-08)",
-      ("CPI", "2026-11-12") in _fixed and ("CPI", "2026-11-11") not in _fixed
+check("MAC-9 일정: 규칙 날짜가 공식 일정표와 다르면 공식 날짜(CPI 11-10·NFP 2027-01-08)",
+      ("CPI", "2026-11-10") in _fixed and ("CPI", "2026-11-11") not in _fixed
       and ("NFP", "2027-01-08") in _fixed and ("NFP", "2027-01-01") not in _fixed
       and ("CPI", "2026-10-14") in _fixed)
 
@@ -3025,6 +3025,39 @@ with _pm.object(_ma, "fetch_release_rows", side_effect=lambda *a, **k: _calls.ap
         _ma._cached_rows(_cn, 1_800_000_000.0 + 3700)
 check("MAC-14 FF 조회 실패 후 1시간은 재조회 안 함(매 회차 타임아웃 방지) · 1시간 뒤 재시도",
       len(_calls) == 2)
+# MAC-15~17 (12-01 리뷰): FF 가 일정표와 이틀 달라도 FF 실제 시각에 발송 · 'CPI y/y' 행이 없어도
+# 'CPI m/m' 로 인식 · FF 주간표가 덮는 날짜에 같은 지표가 없으면 일정표 유령 일정은 발송 안 함
+_ff_1110 = [
+    {"title": "CPI m/m", "country": "USD", "date": "2026-11-10T08:30:00-05:00", "forecast": "0.3%", "previous": "0.4%"},
+    {"title": "Core CPI m/m", "country": "USD", "date": "2026-11-10T08:30:00-05:00", "forecast": "0.2%", "previous": "0.3%"},
+    {"title": "FOMC Member Bowman Speaks", "country": "USD", "date": "2026-11-09T08:40:00-05:00", "forecast": "", "previous": ""},
+    {"title": "PPI m/m", "country": "USD", "date": "2026-11-13T08:30:00-05:00", "forecast": "0.2%", "previous": "0.1%"},
+]
+_fe15 = _ma.ff_events(_ff_1110)
+_cal_1112 = {"date": "2026-11-12", "type": "CPI", "label": "CPI 소비자물가", "kst_time": "한국 22:30"}
+_mdb15 = _osm.path.join(_tfm.mkdtemp(), "m15.db"); db.init_db(_mdb15)
+_s15 = []
+_t1110 = _dt_i.fromisoformat("2026-11-10T13:30:00+00:00").timestamp()
+with _pm("monitor.macro.get_macro_events", return_value=[_cal_1112]), \
+        _pm("notify.telegram.send", side_effect=lambda t, **k: _s15.append(t) or 1), \
+        _pm.object(_ma, "fetch_release_rows", return_value=_ff_1110):
+    _r15a = _ma.maybe_send_macro_prealert(_mdb15, now=_t1110 - 31 * 60)
+    _r15b = _ma.maybe_send_macro_prealert(_mdb15, now=_mac.event_datetime_utc(_cal_1112).timestamp() - 31 * 60)
+check("MAC-15 FF 대표 행이 'CPI m/m' 뿐이어도 CPI 로 인식(같은 날 중복 없이 1건)",
+      [(e["type"], e["date"]) for e in _fe15 if e["type"] == "CPI"] == [("CPI", "2026-11-10")])
+check("MAC-16 일정표(11-12)보다 이틀 이른 FF 실제 발표(11-10) 30분 전에 발송 · 일정표 날엔 재발송 없음",
+      _r15a == "ok" and _r15b == "skipped" and len(_s15) == 1)
+_mdb17 = _osm.path.join(_tfm.mkdtemp(), "m17.db"); db.init_db(_mdb17)
+_s17 = []
+_ghost = {"date": "2026-11-12", "type": "FOMC", "label": "FOMC 금리결정", "kst_time": "한국 익일04:00"}
+with _pm("monitor.macro.get_macro_events", return_value=[_ghost]), \
+        _pm("notify.telegram.send", side_effect=lambda t, **k: _s17.append(t) or 1), \
+        _pm.object(_ma, "fetch_release_rows", return_value=_ff_1110):
+    _r17 = _ma.maybe_send_macro_prealert(_mdb17, now=_mac.event_datetime_utc(_ghost).timestamp() - 31 * 60)
+check("MAC-17 FF 주간표가 덮는 날짜에 같은 지표가 없으면 일정표 유령 일정은 발송 안 함", _r17 == "skipped" and not _s17)
+_st = {(e["type"], e["date"]) for e in _mac._STATIC_EVENTS}
+check("MAC-18 정적 일정 정정: 2026-12 FOMC 는 12-09(12-16 아님) · 11월 CPI 11-10",
+      ("FOMC", "2026-12-09") in _st and ("FOMC", "2026-12-16") not in _st and ("CPI", "2026-11-10") in _st)
 # ─── NEWS-CMP*: 뉴스 압축 항목 (2026-10-09 대표 요청) ─────────────────────
 # "코인별 뉴스를 더 함축해서 시세와 관련된 최고 중요내용만 · 핵심 키워드 + 그래서 오른다/내린다 ·
 # 최대한 여러 코인 · 시총 200위 안쪽만". 항목 = 최대 3줄, 줄마다 32칸 이내.

@@ -231,7 +231,8 @@ _REG_RESOLVE_RX = re.compile(r"\b(?:drops?|dropped|dismiss\w*|withdr[ae]w\w*|end
 _RATE_WORD_RX = re.compile(r"\b(?:rate\s+)?(?:cuts?|hikes?|raises?|lowers?|eas(?:e|es|ing))\b", re.I)
 _REG_CASE_RX = re.compile(r"lawsuit|\bsues?\b|\bsued\b|\bcharges?\b", re.I)
 # 오래된 사건을 다루는 회고 기사("eighteen months after ...")는 신선한 이벤트가 아니다.
-_STALE_RX = re.compile(r"\b(?:months|years)\s+(?:after|ago|later)\b", re.I)
+# 12-01 리뷰: "four weeks after the $6.3 billion hack"·사후 분석 기사가 새 해킹 악재(🔴)로 나갔다.
+_STALE_RX = re.compile(r"\b(?:days|weeks|months|years)\s+(?:after|ago|later)\b|\bpost-?mortem\b|\baftermath\b", re.I)
 _EXCHANGE_RX = re.compile(r"\b(?:binance|coinbase|kraken|bybit|bitget|okx|upbit|bithumb|"
                           r"robinhood|gemini|kucoin|htx|gate\.io|mexc|exchange)\b", re.I)
 
@@ -247,7 +248,7 @@ _SPEC_RX = re.compile(
     r"expect(?:s|ed|ing|ations?)?|likely|unlikely|odds|rumou?r(?:s|ed)?|reportedly|"
     r"alleged(?:ly)?|unconfirmed|speculat\w*|possible|possibly|potential(?:ly)?|"
     r"warns?|warning|analysts?|price[sd]?\s+in|pricing\s+in|poised|mulls?|considers?|"
-    r"weighs?|(?<!in )may(?!\s+\d))\b", re.I)
+    r"weighs?|calls?\s+for|calling\s+for|urges?|urged|demands?|(?<!in )may(?!\s+\d))\b", re.I)
 _SPEC_EXEMPT_RX = re.compile(r"\b(?:as|than)\s+expected\b", re.I)
 # 09-27 디버깅: "ETFs log $1B inflows, analysts say rally could extend" — 쉼표 뒤 논평
 # 주어(analysts/traders/experts …)에서도 끊어 사실 구절이 의견으로 강등되지 않게.

@@ -163,9 +163,17 @@ def _known_post_urls(conn, now: float) -> set:
     """이미 levels 에 들어온 TradingView 글 URL(최근 보관 기간) — 상세를 다시 열 필요 없다."""
     keep = float(settings.get("tv_detail_checked_keep_days") or 9) * 86400
     rows = conn.execute(
-        "SELECT DISTINCT post_url FROM levels WHERE post_url IS NOT NULL AND collected_at >= ?",
+        "SELECT post_url, raw_text FROM levels WHERE post_url IS NOT NULL AND collected_at >= ?",
         (now - keep,)).fetchall()
-    return {r[0] for r in rows}
+    cap = int(settings.get("tv_list_desc_cap") or 0)
+    out = set()
+    for url, raw in rows:
+        # 잘린 본문(500자)에서 만들어진 레벨은 제외 — 전문을 한 번 받아 TP·손절을 채운다.
+        desc = raw.split("\n", 1)[1] if raw and "\n" in raw else ""
+        if raw and cap > 0 and cap - 5 <= len(desc) <= cap + 5:
+            continue
+        out.add(url)
+    return out
 
 
 def _save_universe_offset(conn, offset: int, done_i: int, total: int) -> None:
@@ -755,6 +763,7 @@ def main() -> int:
         except Exception as e:  # noqa: BLE001
             logger.warning("[tv] 상세 스킵 목록 준비 실패(무시): %s", e)
         n_detail_full = 0
+        n_truncated_skipped = 0
 
         # 중간 커밋 주기 (2026-07-27 교차감사 M1). 0/음수 설정도 최소 1로 막아
         # "커밋이 영영 안 도는" 설정 실수를 구조적으로 불가능하게 한다.
@@ -782,6 +791,10 @@ def main() -> int:
                 db.set_meta(conn, _TV_DETAIL_CHECKED_META, json.dumps(detail_checked))
 
             for idea in ideas:
+                if idea.get("truncated"):
+                    # 본문이 잘린 채인 글은 저장하지 않는다 — 전문을 받은 회차에만 처리.
+                    n_truncated_skipped += 1
+                    continue
                 had_setup, is_new = _ingest_idea(conn, coin, idea, author_stats, timeout,
                                                  skip_counts=skip_counts)
                 if had_setup is None:
@@ -822,8 +835,8 @@ def main() -> int:
                             str((offset + stopped_at) % len(universe)))
         conn.commit()
 
-        if n_detail_full:
-            logger.info("[tv] 잘린 본문 전문 보강: 상세 %d건 방문", n_detail_full)
+        if n_detail_full or n_truncated_skipped:
+            logger.info("[tv] 잘린 본문: 전문 보강 %d건 · 잘린 채 보류 %d건", n_detail_full, n_truncated_skipped)
 
         # ── 두 번째 입력원: 텔레그램 공개채널 (2026-07-27 카드 #14) ─────────
         # TradingView 루프 뒤에 붙인다. 기본 OFF·빈 화이트리스트라 사장님이 채널을

@@ -482,7 +482,7 @@ def _fetch_fomc_calendar(timeout=10.0):
 
 
 # ── 캘린더 캐시 ──────────────────────────────────────────────────────────
-_CAL_CACHE_KEY = "macro_calendar_v4"   # v4(10-09): 정적 공식 일정 우선 적용 — 기존 캐시 무효화
+_CAL_CACHE_KEY = "macro_calendar_v5"   # v4(10-09): 정적 공식 일정 우선 적용 — 기존 캐시 무효화
 _CAL_CACHE_TTL = 604800.0   # 7일
 _mem_cal = None              # type: list | None
 _mem_cal_ts = 0.0
@@ -515,9 +515,11 @@ def refresh_macro_calendar(conn, timeout=10.0):
         events.extend(fomc)
     # 10-09 최종 리뷰: 외부 FOMC 일정이 2026-12 까지만 와서 2027 FOMC(01-27·03-17)가 빠졌다 —
     # 정적 공식 일정 중 오늘 이후·가져온 목록에 없는 FOMC 금리결정을 보탠다.
-    have = {(e.get("type"), e.get("date")) for e in events}
+    # 12-01 리뷰: 같은 달에 가져온 FOMC 가 이미 있으면 정적 일정은 보태지 않는다(정적 12-16 오기로
+    # 실제 12-09 와 유령 12-16 이 함께 실렸다). FOMC 금리결정은 한 달에 한 번뿐이다.
+    have_months = {(e.get("date") or "")[:7] for e in events if e.get("type") == "FOMC"}
     for s in _STATIC_EVENTS:
-        if s["type"] == "FOMC" and s["date"] >= today.isoformat() and ("FOMC", s["date"]) not in have:
+        if s["type"] == "FOMC" and s["date"] >= today.isoformat() and s["date"][:7] not in have_months:
             events.append(s)
     events.sort(key=lambda e: e.get("date", ""))
     now = time.time()
@@ -563,13 +565,13 @@ _STATIC_EVENTS = [
     # FOMC 금리결정
     _d("2026-09-16", "FOMC", "FOMC 금리결정"),
     _d("2026-10-28", "FOMC", "FOMC 금리결정"),
-    _d("2026-12-16", "FOMC", "FOMC 금리결정"),
+    _d("2026-12-09", "FOMC", "FOMC 금리결정"),
     _d("2027-01-27", "FOMC", "FOMC 금리결정"),
     _d("2027-03-17", "FOMC", "FOMC 금리결정"),
     # CPI 소비자물가
     _d("2026-09-10", "CPI", "CPI 소비자물가"),
     _d("2026-10-14", "CPI", "CPI 소비자물가"),
-    _d("2026-11-12", "CPI", "CPI 소비자물가"),
+    _d("2026-11-10", "CPI", "CPI 소비자물가"),
     _d("2026-12-10", "CPI", "CPI 소비자물가"),
     _d("2027-01-14", "CPI", "CPI 소비자물가"),
     _d("2027-02-12", "CPI", "CPI 소비자물가"),
@@ -577,7 +579,7 @@ _STATIC_EVENTS = [
     # PPI 생산자물가
     _d("2026-09-09", "PPI", "PPI 생산자물가"),
     _d("2026-10-13", "PPI", "PPI 생산자물가"),
-    _d("2026-11-10", "PPI", "PPI 생산자물가"),
+    _d("2026-11-13", "PPI", "PPI 생산자물가"),
     _d("2026-12-09", "PPI", "PPI 생산자물가"),
     _d("2027-01-13", "PPI", "PPI 생산자물가"),
     _d("2027-02-11", "PPI", "PPI 생산자물가"),

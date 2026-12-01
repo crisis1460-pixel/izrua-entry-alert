@@ -1335,7 +1335,7 @@ def _assemble(conn, now: float, timeout: float, consumed_ids: list) -> tuple:
         fng = sent.get("fear_greed")
         if fng is not None:
             label = _FNG_KR.get(sent.get("fear_greed_label", ""),
-                                sent.get("fear_greed_label", ""))
+                                html.escape(str(sent.get("fear_greed_label", ""))))
             # 2026-09-27 감사 D18: 값과 무관한 😨 고정 → 구간별 이모지(알림과 공용 함수)
             lines.append(f"{telegram.fng_emoji(fng)} 시장심리 {fng} ({label})")
         if sent.get("btc_dominance") is not None:
