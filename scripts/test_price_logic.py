@@ -1054,6 +1054,18 @@ check("T28b 관찰집계 - 터치 raw +1(7→8), 발송실패 억제 +1", row28[
       and row28["suppressed_send_fail"] == 1)
 check("T28c 발송실패는 등급미달과 별도 집계(등급미달/TP감점 카운트 불변)",
       row28["suppressed_grade"] == 2 and row28["suppressed_grade_tp_penalty_only"] == 1)
+# T28d~e (2026-12-01 검수): 발송 실패 터치는 확정하지 않고 다음 회차에 다시 보낸다
+# (종전엔 touched 로 확정돼 그 알림이 영영 나가지 못했다).
+with db.connect(TEST_DB) as conn:
+    _st28 = conn.execute("SELECT status FROM levels WHERE author='Auth28'").fetchone()[0]
+check("T28d 발송 실패 회차에는 터치 확정 보류(상태 유지)", _st28 != "touched")
+_sent_before28e = len(sent_messages)
+price_check.run_once(now + 1324)
+with db.connect(TEST_DB) as conn:
+    _st28e = conn.execute("SELECT status FROM levels WHERE author='Auth28'").fetchone()[0]
+check("T28e 다음 회차에 같은 터치를 재발송하고 터치 확정",
+      len(sent_messages) == _sent_before28e + 1 and "ZSND" in sent_messages[-1]
+      and _st28e == "touched")
 
 settings.SETTINGS["alert_min_grade"] = _t27_saved_min_grade
 
@@ -2121,6 +2133,33 @@ with db.connect(_M3_DB) as conn:
     _m3_check_after = db.get_meta(conn, "last_check_at")
 check("T-m3a2 성공 회차는 워터마크를 전진시킨다",
       abs(float(_m3_check_after) - (_m3_t0 + 480)) < 1)
+
+# T-m3f~h (2026-12-01 검수): 캔들 **조회 실패** 회차는 워터마크를 보류한다(무거래로 캔들이 없는
+# 것과 구분) → 다음 회차가 실패 구간까지 다시 본다. 보류는 상한(scan_gap_hold_max_sec)까지만.
+_m3_since.clear()
+_orig_pop_fail = getattr(upbit, "pop_range_failed", None)
+upbit.pop_range_failed = lambda m: True            # 이번 회차 조회는 '실패'였다
+price_check.run_once(_m3_t0 + 600)
+with db.connect(_M3_DB) as conn:
+    _m3_check_fail = db.get_meta(conn, "last_check_at")
+check("T-m3f 캔들 조회 실패 회차는 워터마크 보류(직전 값 유지)",
+      abs(float(_m3_check_fail) - (_m3_t0 + 480)) < 1)
+upbit.pop_range_failed = lambda m: False           # 복구
+_m3_since.clear()
+price_check.run_once(_m3_t0 + 720)
+with db.connect(_M3_DB) as conn:
+    _m3_check_ok = db.get_meta(conn, "last_check_at")
+check("T-m3g 복구 회차의 소급 창이 실패 구간까지 덮고(240초+2분) 워터마크 전진",
+      _m3_since and _m3_since[0] >= int(240 / 60) + 2
+      and abs(float(_m3_check_ok) - (_m3_t0 + 720)) < 1)
+upbit.pop_range_failed = lambda m: True
+price_check.run_once(_m3_t0 + 720 + 1900)          # 보류 상한(1800초) 초과
+with db.connect(_M3_DB) as conn:
+    _m3_check_cap = db.get_meta(conn, "last_check_at")
+check("T-m3h 실패가 이어져도 보류 상한(30분)을 넘기면 워터마크 전진(무한 보류 없음)",
+      abs(float(_m3_check_cap) - (_m3_t0 + 720 + 1900)) < 1)
+if _orig_pop_fail is not None:
+    upbit.pop_range_failed = _orig_pop_fail
 
 # T-m3d: '대상 없음' 조기 반환은 **여전히** 워터마크를 전진시킨다(의도적 예외).
 # 환율 실패와 겉모습만 같고 성질이 다르다 — 스캔 대상이 0건이라 놓칠 터치가 없고,

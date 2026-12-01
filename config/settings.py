@@ -607,6 +607,14 @@ SETTINGS = {
     # 재발송 차단 창 (초) — 같은 코인·종류·레벨 조합의 경합 재발송 방어
     "resend_block_sec": 600.0,
 
+    # 가격감시 견고화 (2026-12-01 전체 검수)
+    # · 캔들을 못 본 티커가 있거나 터치 알림 발송이 실패한 회차는 스캔 워터마크를 보류한다(상한 초).
+    # · 대표 터치가 억제돼 알림이 없었으면 미도달 형제 레벨을 섀도 소진하지 않는다.
+    # · 터치 알림 발송 실패 시 터치 확정을 미루고 다음 회차에 재시도한다.
+    "scan_gap_hold_max_sec": 1800.0,
+    "shadow_only_when_alerted": True,
+    "touch_retry_on_send_fail": True,
+
     # 텔레그램 발송 최소 간격 (초) — API 429 방어
     "telegram_send_min_interval_sec": 1.5,
 

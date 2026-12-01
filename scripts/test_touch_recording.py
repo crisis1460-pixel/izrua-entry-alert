@@ -174,10 +174,12 @@ d1, d2, e1, f1 = rows["T5"], rows["T6"], rows["T7"], rows["T8"]
 check("R2 억제 터치에도 touch_grade/touch_score 기록 (전 클러스터 멤버)",
       all(r["touch_grade"] in ("S", "A", "B", "C", "D")
           and isinstance(r["touch_score"], int)
-          for r in (a1, a2, b1, c1, d1, d2, e1, f1)))
-check("R3 섀도 터치(하단 미도달)도 상태 전이 + 스냅샷 기록",
-      a2["status"] == "touched" and a2["touched_at"] is None
-      and a2["touch_grade"] is not None)
+          for r in (a1, b1, c1, d1, d2, e1, f1)))
+# 2026-12-01 검수: 대표 터치가 **억제**돼 알림이 없었으면 미도달 형제(a2)는 섀도 소진하지 않는다 —
+# 감시를 유지해 자기 진입가에 닿을 때 따로 평가받는다(종전엔 영영 평가되지 않았다).
+check("R3 억제 터치의 미도달 형제는 섀도 소진하지 않음(감시 유지 · 스냅샷 없음)",
+      a2["status"] in ("watching", "previewed") and a2["touched_at"] is None
+      and a2["touch_grade"] is None)
 # ── V6S: 스냅샷에 수집→터치 지연 감점이 반영된다 (2026-09-22 v6 Q1) ────────
 # 왜 중요한가: touch_score/touch_grade 는 **캘리브레이션 축**이다. 실제 발급
 # 등급에는 감점이 실렸는데 스냅샷에만 안 실리면, 나중에 "등급별 적중률" 을 낼 때
@@ -199,13 +201,13 @@ check("V6S3 터치 재채점 산식 버전 도장 v6", a1["touch_grade_ver"] == 
 
 check("ITEMS-T1 억제 터치에도 업비트 경보 스냅샷 — 지정 코인은 코드, 비지정은 ''(경보 없음)",
       b1["touch_upbit_warning"] == "TRADING_VOLUME_SOARING"
-      and a1["touch_upbit_warning"] == "" and a2["touch_upbit_warning"] == ""
+      and a1["touch_upbit_warning"] == "" and a2["touch_upbit_warning"] is None
       and a1["touch_alt_breadth"] == 55.0 and b1["touch_alt_breadth"] == 55.0)
 check("ITEMS-T2 억제 터치는 일봉·4시간봉 미조회 → 거래량·30일 저점·글 이후 NULL (추가 콜 0)",
       all(r["touch_rvol_d20"] is None and r["touch_low30_pct"] is None
           and r["touch_post_move_pct"] is None for r in (a1, b1, c1)))
 check("R4 touch_tp_usd — 각 레벨 자신의 TP 동결 (대표 TP 아님)",
-      a1["touch_tp_usd"] == 11.5 and a2["touch_tp_usd"] == 11.0
+      a1["touch_tp_usd"] == 11.5 and a2["touch_tp_usd"] is None
       and b1["touch_tp_usd"] == 23.0)
 
 # 관통 깊이: (자기 엔트리-저가)/자기 엔트리×100 — **레벨별** (2026-08-16 Fix2).
@@ -241,17 +243,17 @@ check("R13 진행 중 터치 캔들 → 품질 NULL + touched_at 은 미래 앵�
 # 한다("이미 로드된 것만 재사용, 추가 API 콜 0" 원칙의 살아있는 증명).
 check("R9 억제 터치에도 touch_btc_regime 도장 (전 클러스터 멤버)",
       all(r["touch_btc_regime"] == "above"
-          for r in (a1, a2, b1, c1, d1, d2, e1, f1)))
+          for r in (a1, b1, c1, d1, d2, e1, f1)))
 check("R10 억제 터치는 ATR/DVOL 미조회 → NULL (추가 API 콜 0 원칙)",
       all(r["touch_atr_pct"] is None and r["touch_dvol"] is None
-          for r in (a1, a2, b1, c1, d1, d2, e1, f1)))
+          for r in (a1, b1, c1, d1, d2, e1, f1)))
 # 글나이 앵커 = t_anchor(터치 캔들 종료, 2026-08-16 Fix3) — 회차 시각(now)이
 # 아니다. 도달 멤버(a1/b1/c1): (RUN_T-60 - (now-600))/3600 + 100/60
 # = 600/3600 + 100/60 = 1.833…h. 섀도 a2 는 앵커가 없어 now 폴백 = 1.85h.
 check("R11 touch_post_age_hours — 도달 멤버는 캔들 앵커(1.8333h), 섀도는 now(1.85h)",
       all(abs(r["touch_post_age_hours"] - (600 / 3600 + 100 / 60)) < 1e-6
           for r in (a1, b1, c1))
-      and abs(a2["touch_post_age_hours"] - 1.85) < 1e-6)
+      and a2["touch_post_age_hours"] is None)   # 12-01: 억제 터치의 미도달 형제는 기록 없음
 # 다운타임 소급 케이스: FFF 터치 캔들 종료 = RUN_T-3540 (1시간 전 소급 검출).
 # 앵커 기준 = (RUN_T-3540 - (now-7200))/3600 + 100/60 = 3720/3600 + 5/3 = 2.7h.
 # 구 코드(now 앵커)라면 7260/3600 + 5/3 ≈ 3.683h 로 1시간 부풀었다.
@@ -260,7 +262,7 @@ check("R14 다운타임 소급 터치 — 글나이가 실제 터치 시각 기�
 # Fix5: 터치 재채점 산식 버전 도장 — 클러스터 공통(settings.grade_formula_ver).
 check("R15 touch_grade_ver = 현행 산식 버전(v5) 도장 (전 멤버)",
       all(r["touch_grade_ver"] == settings.get("grade_formula_ver")
-          for r in (a1, a2, b1, c1, d1, d2, e1, f1)))
+          for r in (a1, b1, c1, d1, d2, e1, f1)))
 
 # ── 11) 백필 — 다음 회차(RUN_T2)에 완성된 EEE 터치 캔들로 품질 소급 기록 ────
 RUN_T2 = RUN_T + 180   # EEE 캔들 종료(RUN_T+30) + 60초 여유가 지난 시각

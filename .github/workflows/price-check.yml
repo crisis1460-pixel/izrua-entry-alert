@@ -78,11 +78,21 @@ jobs:
       #     읽었다는 뜻이다.
       # 그래서 파이썬을 띄우기 '직전'에 원격 data/ 를 다시 당겨 창을 초 단위로 줄인다.
       # data/ 는 이 워크플로가 유일 라이터라 로컬에 살릴 변경이 없다 → 원격이 항상 옳다.
-      # 실패해도 회차는 진행한다(구 상태로라도 도는 편이 낫고, 재발송은 alerts_log
-      # 방어선이 한 겹 더 막는다 - monitor/price_check.py _RESEND_BLOCK_SEC).
+      # (2026-12-01 변경) fetch 가 3회 모두 실패하면 회차를 건너뛴다 — 아래 주석 참고.
       - name: data/ 최신 상태 재동기화
         run: |
-          if git fetch origin "${{ github.ref_name }}" --depth=1 -q 2>/dev/null; then
+          # 2026-12-01 검수: fetch 실패 시 '체크아웃 시점 상태로 진행'하면, 앞 회차(수집 8~10분)가
+          # 커밋한 DB 를 모르는 채로 돌고 커밋백이 그 위에 덮어쓴다(수집분 유실·터치 재발송).
+          # 3회까지 재시도하고, 그래도 안 되면 이 회차는 건너뛴다(다음 회차가 4분 뒤).
+          FETCH_OK=0
+          for attempt in 1 2 3; do
+            if git fetch origin "${{ github.ref_name }}" --depth=1 -q 2>/dev/null; then
+              FETCH_OK=1
+              break
+            fi
+            sleep 5
+          done
+          if [ "$FETCH_OK" = "1" ]; then
             # ⚠️ 먼저 data/ 를 통째로 지운 뒤 체크아웃한다. `git checkout <tree> --
             # <path>` 는 **삭제를 전파하지 않기** 때문이다(git 고유 동작) - FETCH_HEAD
             # 에서 이미 지워진 파일이 작업트리에 그대로 남고 status 에도 안 잡혀,
@@ -117,7 +127,8 @@ jobs:
               fi
             fi
           else
-            echo "::warning::fetch 실패 - 체크아웃 시점 상태로 진행"
+            echo "::error::fetch 3회 실패 - 낡은 DB 로 덮어쓰지 않도록 이 회차를 건너뜀"
+            exit 1
           fi
 
       # ── 러너 배정 대기 측정 (2026-09-13 291분 정지 사고 수리) ─────────────────

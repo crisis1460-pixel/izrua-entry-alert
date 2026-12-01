@@ -738,6 +738,10 @@ def run_once(now: float | None = None) -> dict:
                # 감시 단계 진입가 sanity 로 끊어낸 레벨 수 (2026-09-13 B1).
                "expired_entry_insane": 0}
         budget = {"calls": 0}   # 캔들 호출 예산 (감시+판정 공유, 2026-07-24 카운터 수정)
+        # 스캔 공백 표시(12-01 리뷰): 캔들을 못 본 티커가 있거나 터치 알림 발송이 실패한 회차는
+        # 스캔 워터마크(last_check_at)를 전진시키지 않는다 — 다음 회차가 같은 구간을 다시 본다.
+        scan_gap = {"hit": False}
+        _wall0 = time.time()
         range_cache: dict = {}  # ticker → 캔들목록|False(실패 네거티브캐시) — 1콜 공유
         # 작성자 종결 실적 캐시 (2026-08-01 S10 v3) — author → (n, hits). 한 회차 안에서
         # 같은 작성자를 두 번 조회하지 않는다. 판정(_judge_outcomes)은 이 루프 '뒤'라
@@ -1075,9 +1079,16 @@ def run_once(now: float | None = None) -> dict:
             if cached is not None:
                 return cached or None
             if budget["calls"] >= limit:
+                scan_gap["hit"] = True   # 예산 소진으로 못 본 티커 — 워터마크 보류(12-01 리뷰)
                 return None
             budget["calls"] += 1
-            rng = upbit.fetch_range_since(ticker, since_min, cfg_get("http_timeout_sec"))
+            # 창 길이는 **조회 시점** 기준으로 다시 잰다(12-01 리뷰): fetch_range_since 는 조회 순간의
+            # 벽시계에서 minutes 를 빼는데, since_min 은 회차 시작 시각 기준이라 앞선 티커의 발송·조회가
+            # 길어지면 뒤 티커는 직전 워터마크 이후 구간의 앞부분을 잃었다.
+            _late_min = int(max(0.0, time.time() - _wall0) / 60) + (1 if time.time() - _wall0 > 30 else 0)
+            rng = upbit.fetch_range_since(ticker, since_min + _late_min, cfg_get("http_timeout_sec"))
+            if rng is None and getattr(upbit, "pop_range_failed", lambda m: False)(ticker):
+                scan_gap["hit"] = True   # 조회 실패(무거래로 캔들이 없는 것과 구분) — 워터마크 보류
             range_cache[ticker] = rng if rng else False
             return rng
 
@@ -1462,6 +1473,8 @@ def run_once(now: float | None = None) -> dict:
                                           # 미커버는 None (자연 스킵). 24h DB 캐시로 알림당
                                           # 실효 API 콜 0~1.
 
+                _alert_sent = False     # 이번 클러스터 알림이 실제로 나갔는가(12-01 리뷰)
+                _send_failed = False    # 발송을 시도했는데 실패했는가
                 if send_ok:
                     # 자체 적중 성적 주입 (표본 5건↑일 때만 렌더러가 표시 — 2단계 자동 발동)
                     # 2026-08-08 재검토(전체 감사): 아래 3개 DB 조회에 예외 격리가
@@ -1811,6 +1824,7 @@ def run_once(now: float | None = None) -> dict:
                         reply_to_message_id=_reply_to,
                     )
                     if _sent_mid:
+                        _alert_sent = True
                         alert_ledger.append(db_path, coin, kind, ids, now)
                         try:
                             db.record_alert(conn, coin, kind, ids, day, now)
@@ -1915,6 +1929,7 @@ def run_once(now: float | None = None) -> dict:
                             except Exception as e:  # noqa: BLE001 - 발송 후 mark_touched 보장
                                 logger.warning("[체크] %s add_volume_watch 실패(무시): %s", ticker, e)
                     else:
+                        _send_failed = True
                         summary["suppressed"] += 1
                         obs["suppressed_send_fail"] += 1
                 else:
@@ -1974,9 +1989,15 @@ def run_once(now: float | None = None) -> dict:
                     # 엔트리, 지정가 체결 모델). 미도달 하단 레벨은 섀도 터치(재알림
                     # 방지만, 통계 제외) — 2026-07-24 감사 수정
                     touches = []
+                    _touch_lvs = []   # touches 와 같은 순서의 레벨(건너뛴 형제 제외)
                     for lv in cluster:
                         e_krw = lv["entry_usd"] * usdt_krw if lv.get("entry_usd") else None
                         reached = e_krw is not None and _eff_low(lv) <= e_krw
+                        # 미도달 형제의 섀도 소진은 **알림이 실제로 나갔을 때만**(12-01 리뷰): 섀도의
+                        # 목적은 재알림 방지인데, 대표 터치가 억제돼 알림이 없었으면 막을 재알림도
+                        # 없다 — 소진해 버리면 그 레벨은 자기 진입가에 닿아도 영영 평가되지 않는다.
+                        if not reached and not _alert_sent                                 and cfg_get("shadow_only_when_alerted"):
+                            continue
                         # 터치 앵커 = 실제 도달한 첫 캔들의 종료 시각 (2026-07-26 감사
                         # major2: 감지 시각 앵커면 터치 캔들의 터치 이전 고가가 다음
                         # 회차 판정에 섞이고, 소급 터치 구간이 영구 미판정이었다).
@@ -1992,11 +2013,19 @@ def run_once(now: float | None = None) -> dict:
                                     t_anchor = c[1]
                                     break
                         touches.append((lv["id"], e_krw if reached else None, t_anchor))
+                        _touch_lvs.append(lv)
                     # 호가 매수/매도 압력 스냅샷 (카드 #19) — 2026-08-14 부터
                     # 위 발송 경로에서 이미 조회한 _snap_obi 를 재사용한다
                     # (수급 판정 보정 겸용 — 같은 회차 중복 콜 0).
                     ratio = _snap_obi
                     _sent = _snap_sentiment or {}
+                    if _send_failed and cfg_get("touch_retry_on_send_fail"):
+                        # 발송 실패(12-01 리뷰): 터치로 확정하면 그 알림은 영영 못 나간다. 상태를
+                        # 그대로 두고 워터마크를 보류해 다음 회차가 같은 터치를 다시 잡아 재발송한다
+                        # (보류 상한 scan_gap_hold_max_sec 이후에는 종전처럼 지나간다).
+                        scan_gap["hit"] = True
+                        logger.warning("[체크] %s 터치 알림 발송 실패 - 터치 확정 보류, 다음 회차 재시도", coin)
+                        touches, _touch_lvs = [], []
                     db.mark_touched(conn, touches, now, usdt_krw=usdt_krw,
                                     bid_ask_ratio=ratio,
                                     fear_greed=_sent.get("fear_greed"),
@@ -2029,7 +2058,7 @@ def run_once(now: float | None = None) -> dict:
                                  if _mkt_ctx["loaded"] and _mkt_ctx["options"]
                                  else None)
                         _snap_rows = []
-                        for lv, (_lid, _price, _t_anchor) in zip(cluster, touches):
+                        for lv, (_lid, _price, _t_anchor) in zip(_touch_lvs, touches):
                             if _price is not None:
                                 # 기준 시각은 _eff_low·앵커와 동일한 _arm_floor
                                 # (2026-09-27 ①) — 무장 전 캔들의 관통 깊이를
@@ -2140,7 +2169,14 @@ def run_once(now: float | None = None) -> dict:
         except Exception as e:  # noqa: BLE001 - 회차 생존 최우선
             logger.warning("[체크] OI 스냅샷 실패(무시하고 진행): %s", e)
 
-        _save_last_check(conn, now)
+        # 스캔 공백이 있으면 워터마크 보류 — 단 상한(기본 30분)을 넘겨 계속 실패하면 전진시킨다
+        # (한 티커의 영구 실패가 소급 창을 무한히 키우지 않게).
+        _hold_max = float(cfg_get("scan_gap_hold_max_sec") or 0)
+        if scan_gap["hit"] and last and 0 <= now - last < _hold_max:
+            logger.warning("[체크] 스캔 공백(캔들 조회 실패·예산 소진·발송 실패) - 워터마크 보류, "
+                           "다음 회차가 같은 구간을 다시 봅니다 (보류 %.0f분째)", (now - last) / 60)
+        else:
+            _save_last_check(conn, now)
 
     logger.info("[체크] 완료: %s", summary)
     return summary

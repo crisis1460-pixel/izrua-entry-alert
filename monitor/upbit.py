@@ -902,6 +902,18 @@ def derive_position_verdict(rsi_d, rsi_w, price=None,
 _RANGE_MAX_PAGES = 3  # 안전판 — 정상 유동성 마켓은 1페이지(1콜)로 끝난다
 
 
+_range_fail = {"market": None}
+
+
+def pop_range_failed(market: str) -> bool:
+    """직전 fetch_range_since(market) 가 **조회 실패**로 끝났는가(확인 후 지운다).
+    None 반환은 '구간 내 거래 없음'일 수도 있어 호출부가 이 신호로만 실패를 가린다(2026-12-01)."""
+    failed = _range_fail["market"] == market
+    if failed:
+        _range_fail["market"] = None
+    return failed
+
+
 def fetch_range_since(market: str, minutes: int, timeout: float) -> Optional[list]:
     """최근 minutes 분간의 분봉 목록 [(시작epoch, 종료epoch, high, low, close), ...] 시간 오름차순.
 
@@ -951,6 +963,7 @@ def fetch_range_since(market: str, minutes: int, timeout: float) -> Optional[lis
             raw = resp.json()
         except Exception as e:  # noqa: BLE001
             logger.warning("[upbit] %s 분봉 조회 실패: %s", market, e)
+            _range_fail["market"] = market   # '캔들 없음'(무거래)과 '조회 실패'를 호출부가 구분
             time.sleep(_CANDLE_PACE_SEC)
             break
         time.sleep(_CANDLE_PACE_SEC)
