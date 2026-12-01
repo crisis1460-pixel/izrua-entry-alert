@@ -599,6 +599,43 @@ check("D10 빈 URL 은 즉시 None(요청 없음)", tradingview.check_post_delet
 
 tradingview._get = _orig_tv_get
 
+# ── TRUNC-*: 목록 본문 500자 잘림 → 상세 전문 보강 (2026-12-01) ──
+import time as _t_tr
+_o_cft, _o_fd, _o_sleep = tradingview._collect_for_ticker, tradingview._fetch_detail, tradingview.time.sleep
+_tr_now = _t_tr.time()
+def _tr_idea(n, direction, desc_len, age_h=1.0):
+    return {"url": f"https://www.tradingview.com/chart/X/{n}/", "title": f"t{n}", "description": "a" * desc_len,
+            "author": "au", "published_at": _tr_now - age_h * 3600, "direction": direction, "age_minutes": age_h * 60}
+_tr_calls = []
+def _tr_detail(url, timeout):
+    _tr_calls.append(url)
+    return {"description": "a" * 500 + " Entry at $68.95, TP1 at $75.02"}, False
+tradingview._fetch_detail = _tr_detail
+tradingview.time.sleep = lambda s: None
+tradingview._collect_for_ticker = lambda *a, **k: ([
+    _tr_idea("long", "long", 500), _tr_idea("none", None, 500), _tr_idea("short", "short", 500),
+    _tr_idea("full", "long", 320), _tr_idea("old", "long", 500, age_h=400), _tr_idea("seen", "long", 500)], False)
+tradingview.reset_detail_budget()
+tradingview.set_detail_skip_urls({"https://www.tradingview.com/chart/X/seen/"})
+tradingview.pop_detail_visited()
+_tr_out = tradingview.fetch_ideas("SOL", 5.0, max_age_hours=168)
+_tr_vis = tradingview.pop_detail_visited()
+_tr_by = {i["title"]: i for i in _tr_out}
+check("TRUNC-1 잘린(500자) 롱·방향 미표시 새 글만 상세 방문 — 숏·전문·연령 초과·이미 본 글은 0회",
+      sorted(u.rsplit("/", 2)[1] for u in _tr_calls) == ["long", "none"] and len(_tr_vis) == 2
+      and "Entry at $68.95" in _tr_by["tlong"]["description"] and len(_tr_by["tseen"]["description"]) == 500)
+_tr_calls.clear()
+tradingview.fetch_ideas("SOL", 5.0, max_age_hours=168)
+check("TRUNC-2 한 번 연 글은 같은 프로세스에서 다시 열지 않음(재방문 0회)", _tr_calls == [] and tradingview.pop_detail_visited() == [])
+tradingview._collect_for_ticker = lambda *a, **k: ([_tr_idea(f"b{n}", "long", 500, age_h=n + 1) for n in range(12)], False)
+tradingview.set_detail_skip_urls(set())
+tradingview.fetch_ideas("BTC", 5.0, max_age_hours=168)
+check("TRUNC-3 심볼당 상한(6회) · 최신 글부터", [u.rsplit("/", 2)[1] for u in _tr_calls] == [f"b{n}" for n in range(6)])
+tradingview.pop_detail_visited()
+tradingview._collect_for_ticker, tradingview._fetch_detail, tradingview.time.sleep = _o_cft, _o_fd, _o_sleep
+tradingview.set_detail_skip_urls(set())
+tradingview.reset_detail_budget()
+
 # ── D11~D13: 확정 차단 감지 - hard_block_detected (2026-07-26 과제2) ───
 _orig_get_session = tradingview._get_session
 _orig_blocked_until = tradingview._blocked_until

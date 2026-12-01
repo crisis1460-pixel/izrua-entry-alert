@@ -146,6 +146,26 @@ _TG_BLOCKED_UNTIL_KEY = "tg_blocked_until"  # 2026-07-28 수리: telegram_source
 
 # 수집 순환 재개 지점(원본 유니버스 기준 절대 인덱스) — 차단 기아 방지 (2026-07-27)
 _UNIVERSE_OFFSET_META = "collect_universe_offset"
+_TV_DETAIL_CHECKED_META = "tv_detail_checked"   # {url: 연 시각} — 잘림 보강 재방문 방지
+
+
+def _load_detail_checked(conn, now: float) -> dict:
+    """한 번 상세를 연 URL 기록(meta). 보관 기간이 지난 것은 버린다. 깨졌으면 빈 dict."""
+    keep = float(settings.get("tv_detail_checked_keep_days") or 9) * 86400
+    try:
+        raw = json.loads(db.get_meta(conn, _TV_DETAIL_CHECKED_META) or "{}")
+        return {u: float(t) for u, t in raw.items() if now - float(t) < keep}
+    except (TypeError, ValueError, AttributeError):
+        return {}
+
+
+def _known_post_urls(conn, now: float) -> set:
+    """이미 levels 에 들어온 TradingView 글 URL(최근 보관 기간) — 상세를 다시 열 필요 없다."""
+    keep = float(settings.get("tv_detail_checked_keep_days") or 9) * 86400
+    rows = conn.execute(
+        "SELECT DISTINCT post_url FROM levels WHERE post_url IS NOT NULL AND collected_at >= ?",
+        (now - keep,)).fetchall()
+    return {r[0] for r in rows}
 
 
 def _save_universe_offset(conn, offset: int, done_i: int, total: int) -> None:
@@ -726,6 +746,16 @@ def main() -> int:
                 logger.info("수집 순환 재개: %d번째(%s)부터 (직전 회차 차단 이월분)",
                             offset + 1, universe[0]["symbol"])
 
+        # 목록 본문 500자 잘림 보강(2026-12-01) — 이미 수집됐거나 한 번 열어 본 글은 상세를
+        # 다시 열지 않는다. 실패해도 수집은 계속(보강만 꺼진 상태로).
+        detail_checked = {}
+        try:
+            detail_checked = _load_detail_checked(conn, t0)
+            tradingview.set_detail_skip_urls(set(detail_checked) | _known_post_urls(conn, t0))
+        except Exception as e:  # noqa: BLE001
+            logger.warning("[tv] 상세 스킵 목록 준비 실패(무시): %s", e)
+        n_detail_full = 0
+
         # 중간 커밋 주기 (2026-07-27 교차감사 M1). 0/음수 설정도 최소 1로 막아
         # "커밋이 영영 안 도는" 설정 실수를 구조적으로 불가능하게 한다.
         commit_every = max(1, int(settings.get("collect_commit_every_symbols")))
@@ -744,6 +774,12 @@ def main() -> int:
                 break
             ideas = tradingview.fetch_ideas(coin["symbol"], timeout, max_age_hours=max_age_h)
             n_posts += len(ideas)
+            _visited = tradingview.pop_detail_visited()
+            if _visited:
+                n_detail_full += len(_visited)
+                for _u in _visited:
+                    detail_checked[_u] = time.time()
+                db.set_meta(conn, _TV_DETAIL_CHECKED_META, json.dumps(detail_checked))
 
             for idea in ideas:
                 had_setup, is_new = _ingest_idea(conn, coin, idea, author_stats, timeout,
@@ -785,6 +821,9 @@ def main() -> int:
                 db.set_meta(conn, _UNIVERSE_OFFSET_META,
                             str((offset + stopped_at) % len(universe)))
         conn.commit()
+
+        if n_detail_full:
+            logger.info("[tv] 잘린 본문 전문 보강: 상세 %d건 방문", n_detail_full)
 
         # ── 두 번째 입력원: 텔레그램 공개채널 (2026-07-27 카드 #14) ─────────
         # TradingView 루프 뒤에 붙인다. 기본 OFF·빈 화이트리스트라 사장님이 채널을

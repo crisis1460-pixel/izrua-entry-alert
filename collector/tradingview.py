@@ -118,6 +118,16 @@ _FOLLOWERS_TTL_OK_SEC = 7 * 86400   # 성공값 TTL 7일이나 프로세스 내 
 _FOLLOWERS_TTL_NONE_SEC = 6 * 3600  # 실패(None)는 6시간만 (영구 미스 방지)
 _followers_cache: dict = {}         # username → (cached_at, followers|None)
 
+# 목록 본문 잘림 보강(2026-12-01): 11월 초부터 TradingView 목록 JSON 의 description 이
+# 정확히 500자에서 잘려 온다(그전엔 전문). 진입가·TP 는 대개 글 뒤쪽이라 셋업 인식이
+# 115/119 탈락 → 신규 0건. 잘린 글 중 '롱/방향 미표시 · 연령 내 · 아직 안 본 글'만
+# 상세 페이지에서 전문을 받는다. 같은 글을 회차마다 다시 열지 않게 호출부가 넘긴
+# 스킵 집합(이미 DB 에 있거나 한 번 열어 본 URL)을 따르고, 연 URL 은 기록해 돌려준다.
+_LIST_DESC_CAP = int(settings.get("tv_list_desc_cap") or 500)
+_TRUNC_SYMBOL_BUDGET = int(settings.get("tv_trunc_detail_per_symbol") or 0)
+_detail_skip_urls: set = set()
+_detail_visited: list = []
+
 
 # ── HTTP 계층 ─────────────────────────────────────────────────
 
@@ -611,6 +621,37 @@ def _needs_detail(idea: dict) -> bool:
     )
 
 
+def _is_truncated(idea: dict) -> bool:
+    """목록 본문이 상한(500자)에서 잘린 글인가 — 상한 ±5자를 잘림으로 본다."""
+    n = len(idea.get("description") or "")
+    return _LIST_DESC_CAP > 0 and _LIST_DESC_CAP - 5 <= n <= _LIST_DESC_CAP + 5
+
+
+def _wants_full_text(idea: dict, max_age_hours: Optional[float], now: float) -> bool:
+    """잘린 글 중 전문을 받아 볼 가치가 있는 글(롱/미표시 · 연령 내 · 처음 보는 URL)."""
+    if not idea.get("url") or idea["url"] in _detail_skip_urls or not _is_truncated(idea):
+        return False
+    if idea.get("direction") == "short" and not settings.get("collect_short_enabled"):
+        return False
+    pa = idea.get("published_at")
+    if max_age_hours is not None and pa and (now - pa) > max_age_hours * 3600.0:
+        return False
+    return True
+
+
+def set_detail_skip_urls(urls) -> None:
+    """잘림 보강에서 상세 방문을 건너뛸 URL 집합(이미 수집됐거나 한 번 열어 본 글)."""
+    global _detail_skip_urls
+    _detail_skip_urls = set(urls or ())
+
+
+def pop_detail_visited() -> list:
+    """잘림 보강으로 이번에 연 URL 목록을 돌려주고 비운다(호출부가 영속 기록)."""
+    global _detail_visited
+    out, _detail_visited = _detail_visited, []
+    return out
+
+
 # ── 공개 API ─────────────────────────────────────────────────
 
 def is_blocked() -> bool:
@@ -706,11 +747,19 @@ def _fetch_ideas_impl(symbol: str, timeout: float, max_age_hours: Optional[float
 
     # 상세 보강 (심볼당 + 주기 전역 이중 예산, 방문 간 1초 — 그 외 페이싱은 호출부 몫)
     budget = max(0, int(max_detail_fetch or 0))
+    trunc_budget = max(0, _TRUNC_SYMBOL_BUDGET)
+    _now0 = time.time()
     visited_any = False
-    for idea in ideas:
-        if budget <= 0:
-            break
-        if not _needs_detail(idea):
+    # 잘림 보강은 최신 글부터(심볼당 상한 안에서 새 글 우선). 종전 강등 보강 순서는 그대로.
+    order = sorted(ideas, key=lambda i: i.get("published_at") or 0.0, reverse=True)
+    for idea in order:
+        is_trunc = False
+        if _needs_detail(idea):
+            if budget <= 0:
+                continue
+        elif trunc_budget > 0 and _wants_full_text(idea, max_age_hours, _now0):
+            is_trunc = True
+        else:
             continue
         if _cycle_detail_used >= _CYCLE_DETAIL_BUDGET:
             logger.warning(
@@ -718,14 +767,19 @@ def _fetch_ideas_impl(symbol: str, timeout: float, max_age_hours: Optional[float
                 "(목록 강등 폭주 방어: reset_detail_budget() 전까지 상세 방문 중단)",
                 _CYCLE_DETAIL_BUDGET, symbol)
             break
-        if _cycle_detail_used == 0:
+        if _cycle_detail_used == 0 and not is_trunc:
             # 정상 JSON 경로에서는 상세 방문 0회가 기본 — 0→양수 전환은 목록 스키마
             # 변경/boundary 강등 신호일 수 있으므로 집계 경보를 남긴다.
             logger.warning("[tv] 강등 감지 가능: 이번 주기 첫 상세 방문 발생 - symbol=%s", symbol)
         if visited_any:
             time.sleep(_DETAIL_SLEEP_SEC)
         visited_any = True
-        budget -= 1
+        if is_trunc:
+            trunc_budget -= 1
+            _detail_visited.append(idea["url"])
+            _detail_skip_urls.add(idea["url"])
+        else:
+            budget -= 1
         _cycle_detail_used += 1
         try:
             detail, blocked = _fetch_detail(idea["url"], timeout)

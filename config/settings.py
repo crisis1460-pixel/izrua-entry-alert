@@ -611,7 +611,14 @@ SETTINGS = {
     "telegram_send_min_interval_sec": 1.5,
 
     # TradingView 주기 전역 예산
-    "tv_cycle_detail_budget": 20,
+    # 2026-12-01 20→30: 목록 본문 500자 잘림 보강(아래)이 같은 예산을 쓴다. 상세 1회 ≈ 2초라
+    # 30회여도 9.5분 수집 예산의 ~10%(심볼 4개분). 강등 폭주 방어 상한 역할은 그대로.
+    "tv_cycle_detail_budget": 30,
+    # 목록 본문 잘림 보강 — TradingView 목록 description 이 500자에서 잘려 오면(11월 초~)
+    # 롱/방향 미표시 새 글만 상세 페이지에서 전문을 받는다. 심볼당 상한(0=끔).
+    "tv_list_desc_cap": 500,
+    "tv_trunc_detail_per_symbol": 6,
+    "tv_detail_checked_keep_days": 9,    # 한 번 연 URL 기억 기간(수집 연령 7일 + 여유)
     "tv_cycle_profile_budget": 10,
 
     # 텔레그램 소스 차단 쿨다운 (초)
