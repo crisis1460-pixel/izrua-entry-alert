@@ -1,0 +1,1426 @@
+{
+  "_week": "2026-W50",
+  "_generated_at": 1796599225.3493736,
+  "grade_hit_rates": {
+    "A": {
+      "wins": 17,
+      "losses": 34,
+      "total": 51,
+      "hit_rate": 0.333
+    },
+    "B": {
+      "wins": 68,
+      "losses": 56,
+      "total": 124,
+      "hit_rate": 0.548
+    },
+    "C": {
+      "wins": 98,
+      "losses": 136,
+      "total": 234,
+      "hit_rate": 0.419
+    },
+    "D": {
+      "wins": 125,
+      "losses": 182,
+      "total": 307,
+      "hit_rate": 0.407
+    },
+    "S": {
+      "wins": 3,
+      "losses": 11,
+      "total": 14,
+      "hit_rate": 0.214
+    }
+  },
+  "score_bucket_hit_rates": {
+    "5-9": {
+      "wins": 1,
+      "losses": 6,
+      "total": 7,
+      "hit_rate": 0.143
+    },
+    "10-14": {
+      "wins": 0,
+      "losses": 1,
+      "total": 1,
+      "hit_rate": 0.0
+    },
+    "15-19": {
+      "wins": 5,
+      "losses": 5,
+      "total": 10,
+      "hit_rate": 0.5
+    },
+    "20-24": {
+      "wins": 8,
+      "losses": 28,
+      "total": 36,
+      "hit_rate": 0.222
+    },
+    "25-29": {
+      "wins": 23,
+      "losses": 46,
+      "total": 69,
+      "hit_rate": 0.333
+    },
+    "30-34": {
+      "wins": 21,
+      "losses": 42,
+      "total": 63,
+      "hit_rate": 0.333
+    },
+    "35-39": {
+      "wins": 67,
+      "losses": 54,
+      "total": 121,
+      "hit_rate": 0.554
+    },
+    "40-44": {
+      "wins": 35,
+      "losses": 68,
+      "total": 103,
+      "hit_rate": 0.34
+    },
+    "45-49": {
+      "wins": 40,
+      "losses": 61,
+      "total": 101,
+      "hit_rate": 0.396
+    },
+    "50-54": {
+      "wins": 32,
+      "losses": 35,
+      "total": 67,
+      "hit_rate": 0.478
+    },
+    "55-59": {
+      "wins": 54,
+      "losses": 41,
+      "total": 95,
+      "hit_rate": 0.568
+    },
+    "60-64": {
+      "wins": 12,
+      "losses": 9,
+      "total": 21,
+      "hit_rate": 0.571
+    },
+    "65-69": {
+      "wins": 4,
+      "losses": 3,
+      "total": 7,
+      "hit_rate": 0.571
+    },
+    "70-74": {
+      "wins": 1,
+      "losses": 3,
+      "total": 4,
+      "hit_rate": 0.25
+    },
+    "75-79": {
+      "wins": 4,
+      "losses": 4,
+      "total": 8,
+      "hit_rate": 0.5
+    },
+    "80-84": {
+      "wins": 1,
+      "losses": 2,
+      "total": 3,
+      "hit_rate": 0.333
+    },
+    "85-89": {
+      "wins": 1,
+      "losses": 2,
+      "total": 3,
+      "hit_rate": 0.333
+    },
+    "90-94": {
+      "wins": 0,
+      "losses": 3,
+      "total": 3,
+      "hit_rate": 0.0
+    },
+    "95-99": {
+      "wins": 2,
+      "losses": 3,
+      "total": 5,
+      "hit_rate": 0.4
+    },
+    "100-104": {
+      "wins": 0,
+      "losses": 2,
+      "total": 2,
+      "hit_rate": 0.0
+    },
+    "105-109": {
+      "wins": 0,
+      "losses": 1,
+      "total": 1,
+      "hit_rate": 0.0
+    }
+  },
+  "grade_ret_distribution": {
+    "C": {
+      "ret_24h": {
+        "n": 223,
+        "mean": -1.245,
+        "median": -0.827,
+        "stdev": 5.565
+      },
+      "ret_72h": {
+        "n": 223,
+        "mean": -1.013,
+        "median": -1.175,
+        "stdev": 8.854
+      }
+    },
+    "S": {
+      "ret_24h": {
+        "n": 11,
+        "mean": -1.813,
+        "median": -0.812,
+        "stdev": 4.072
+      },
+      "ret_72h": {
+        "n": 11,
+        "mean": -1.59,
+        "median": 0.058,
+        "stdev": 5.36
+      }
+    },
+    "D": {
+      "ret_24h": {
+        "n": 313,
+        "mean": -4.243,
+        "median": -1.161,
+        "stdev": 15.158
+      },
+      "ret_72h": {
+        "n": 306,
+        "mean": -3.926,
+        "median": -1.459,
+        "stdev": 16.003
+      }
+    },
+    "A": {
+      "ret_24h": {
+        "n": 51,
+        "mean": -0.823,
+        "median": -0.397,
+        "stdev": 3.857
+      },
+      "ret_72h": {
+        "n": 51,
+        "mean": -0.936,
+        "median": -0.297,
+        "stdev": 6.188
+      }
+    },
+    "B": {
+      "ret_24h": {
+        "n": 126,
+        "mean": 0.037,
+        "median": 0.193,
+        "stdev": 4.298
+      },
+      "ret_72h": {
+        "n": 126,
+        "mean": 0.452,
+        "median": -0.441,
+        "stdev": 7.396
+      }
+    }
+  },
+  "author_advanced": {
+    "AK47SH": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "Aadil_A1000x": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 3
+    },
+    "Altsignals": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 3
+    },
+    "Arthursh": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "BigBeluga": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "BitmexSignalsFee": {
+      "profit_factor": 1.568,
+      "r_expectancy": 0.23,
+      "max_consec_loss": 17,
+      "monthly_consistency": 0.299,
+      "r_track_n": 49
+    },
+    "ByteSignals": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 3
+    },
+    "Capital-Insights": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "Crypto-Adda_Official": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "CryptoLancelotTradeIdeas": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "CryptoPatel": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 2
+    },
+    "Crypto_Andy_": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 4
+    },
+    "Cypher-one": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "DiamondCapital_ict": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 2
+    },
+    "DrDodofortrading": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "EhsanZeydabadi": {
+      "profit_factor": 0.627,
+      "r_expectancy": -0.314,
+      "max_consec_loss": 7,
+      "monthly_consistency": 0.176,
+      "r_track_n": 25
+    },
+    "Elephantun": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 3
+    },
+    "Elite_Forex_Signals_pro": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 3
+    },
+    "Eng-Hadi-Trader": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "Ernst_Journal": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 2
+    },
+    "Fibonacci_Flow": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 2
+    },
+    "Forex_King_0786": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 4
+    },
+    "GlebInvestor": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "Hamzatheinsider": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "Honeybee-Crypto": {
+      "profit_factor": 0.105,
+      "r_expectancy": -0.649,
+      "max_consec_loss": 4,
+      "monthly_consistency": 0.083,
+      "r_track_n": 9
+    },
+    "Jasmine-Flower": {
+      "profit_factor": 0.0,
+      "r_expectancy": -1.0,
+      "max_consec_loss": 6,
+      "monthly_consistency": null,
+      "r_track_n": 6
+    },
+    "John_Isige": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "Juliia": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 3
+    },
+    "KSM_Trader": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "Katsumi-Nohara": {
+      "profit_factor": 1.233,
+      "r_expectancy": 0.116,
+      "max_consec_loss": 2,
+      "monthly_consistency": 0.354,
+      "r_track_n": 8
+    },
+    "Macki87": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "MarketFlowResearch": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 2
+    },
+    "MarkhorTrader": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "MasTerRichh": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "MasterAnanda": {
+      "profit_factor": 2.421,
+      "r_expectancy": 0.888,
+      "max_consec_loss": 4,
+      "monthly_consistency": 0.354,
+      "r_track_n": 8
+    },
+    "Master_Hunter": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 3
+    },
+    "Miketubarao": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "MuthuAlphaTrader": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "NEXTIn_Financials": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "Nambou_Signals": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "NorthEdgeOfficial": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "Primal_Signals": {
+      "profit_factor": 0.123,
+      "r_expectancy": -0.655,
+      "max_consec_loss": 8,
+      "monthly_consistency": 0.087,
+      "r_track_n": 10
+    },
+    "QilanX": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "Rajkuta": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "Richtv_official": {
+      "profit_factor": 0.907,
+      "r_expectancy": -0.073,
+      "max_consec_loss": 4,
+      "monthly_consistency": 0.083,
+      "r_track_n": 7
+    },
+    "Roddy01SIGNALSPROVIDER": {
+      "profit_factor": 0.0,
+      "r_expectancy": -0.715,
+      "max_consec_loss": 7,
+      "monthly_consistency": 0.0,
+      "r_track_n": 7
+    },
+    "SEER1618777": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "Saman_Atash_Faraz": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "SohailChaudhary": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "Terminator_Crypto_Analyst": {
+      "profit_factor": 0.868,
+      "r_expectancy": -0.088,
+      "max_consec_loss": 4,
+      "monthly_consistency": 0.222,
+      "r_track_n": 12
+    },
+    "TheChartist_Code2trade": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 2
+    },
+    "The_Trading_G3ek": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "TradeAnalyzerPro": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 2
+    },
+    "TradeMing": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "Wall_Street_Levels": {
+      "profit_factor": 1.406,
+      "r_expectancy": 0.222,
+      "max_consec_loss": 3,
+      "monthly_consistency": 0.291,
+      "r_track_n": 14
+    },
+    "Wealthy_Vikish": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "WickWhisper": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "XAUxBTC_Pro": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 2
+    },
+    "aAbraham1x": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "aminrahmani888": {
+      "profit_factor": 0.989,
+      "r_expectancy": -0.009,
+      "max_consec_loss": 4,
+      "monthly_consistency": 0.236,
+      "r_track_n": 6
+    },
+    "badalworld": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "celkemircan": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 4
+    },
+    "coinpediamarkets": {
+      "profit_factor": 0.855,
+      "r_expectancy": -0.113,
+      "max_consec_loss": 6,
+      "monthly_consistency": 0.196,
+      "r_track_n": 17
+    },
+    "cryptosignals0rg": {
+      "profit_factor": 0.78,
+      "r_expectancy": -0.142,
+      "max_consec_loss": 5,
+      "monthly_consistency": 0.152,
+      "r_track_n": 22
+    },
+    "crytobee": {
+      "profit_factor": 0.903,
+      "r_expectancy": -0.047,
+      "max_consec_loss": 4,
+      "monthly_consistency": 0.5,
+      "r_track_n": 7
+    },
+    "davidjulien369": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 2
+    },
+    "drivingwithary": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "ferdontknow": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "gongroupvn": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 3
+    },
+    "ilia.gobadze": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "investctl": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "johwilliam756": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "kiv1n": {
+      "profit_factor": 0.001,
+      "r_expectancy": -0.888,
+      "max_consec_loss": 8,
+      "monthly_consistency": 0.1,
+      "r_track_n": 9
+    },
+    "marisakel": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "mastercrypto2020": {
+      "profit_factor": 0.805,
+      "r_expectancy": -0.118,
+      "max_consec_loss": 6,
+      "monthly_consistency": 0.318,
+      "r_track_n": 47
+    },
+    "melikatrader94": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "mrsignalll": {
+      "profit_factor": 1.493,
+      "r_expectancy": 0.33,
+      "max_consec_loss": 4,
+      "monthly_consistency": 0.433,
+      "r_track_n": 5
+    },
+    "origami_capital33": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "pullbacksignal": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "quantlinesystems": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 3
+    },
+    "rakeshmalviya5995": {
+      "profit_factor": 0.385,
+      "r_expectancy": -0.127,
+      "max_consec_loss": 3,
+      "monthly_consistency": 0.337,
+      "r_track_n": 9
+    },
+    "s0ckchanhkute": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 3
+    },
+    "saimabd": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 4
+    },
+    "vf_investment": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 1
+    },
+    "wolfoftrading": {
+      "profit_factor": null,
+      "r_expectancy": null,
+      "max_consec_loss": null,
+      "monthly_consistency": null,
+      "r_track_n": 2
+    }
+  },
+  "touch_time_analysis": {
+    "overall": {
+      "<1h": {
+        "n": 355,
+        "wins": 151,
+        "hit_rate": 0.425
+      },
+      "1-6h": {
+        "n": 104,
+        "wins": 42,
+        "hit_rate": 0.404
+      },
+      "6-24h": {
+        "n": 119,
+        "wins": 53,
+        "hit_rate": 0.445
+      },
+      "24-72h": {
+        "n": 111,
+        "wins": 52,
+        "hit_rate": 0.468
+      },
+      ">72h": {
+        "n": 41,
+        "wins": 13,
+        "hit_rate": 0.317
+      }
+    },
+    "by_grade": {
+      "C": {
+        "<1h": {
+          "n": 106,
+          "wins": 49,
+          "hit_rate": 0.462
+        },
+        "1-6h": {
+          "n": 39,
+          "wins": 13,
+          "hit_rate": 0.333
+        },
+        "6-24h": {
+          "n": 55,
+          "wins": 20,
+          "hit_rate": 0.364
+        },
+        "24-72h": {
+          "n": 25,
+          "wins": 11,
+          "hit_rate": 0.44
+        },
+        ">72h": {
+          "n": 9,
+          "wins": 5,
+          "hit_rate": 0.556
+        }
+      },
+      "S": {
+        "<1h": {
+          "n": 5,
+          "wins": 2,
+          "hit_rate": 0.4
+        },
+        "6-24h": {
+          "n": 4,
+          "wins": 0,
+          "hit_rate": 0.0
+        },
+        "24-72h": {
+          "n": 3,
+          "wins": 1,
+          "hit_rate": 0.333
+        },
+        ">72h": {
+          "n": 2,
+          "wins": 0,
+          "hit_rate": 0.0
+        }
+      },
+      "D": {
+        "<1h": {
+          "n": 173,
+          "wins": 62,
+          "hit_rate": 0.358
+        },
+        "1-6h": {
+          "n": 32,
+          "wins": 10,
+          "hit_rate": 0.312
+        },
+        "6-24h": {
+          "n": 33,
+          "wins": 22,
+          "hit_rate": 0.667
+        },
+        "24-72h": {
+          "n": 47,
+          "wins": 25,
+          "hit_rate": 0.532
+        },
+        ">72h": {
+          "n": 22,
+          "wins": 6,
+          "hit_rate": 0.273
+        }
+      },
+      "A": {
+        "<1h": {
+          "n": 15,
+          "wins": 4,
+          "hit_rate": 0.267
+        },
+        "1-6h": {
+          "n": 11,
+          "wins": 4,
+          "hit_rate": 0.364
+        },
+        "6-24h": {
+          "n": 11,
+          "wins": 4,
+          "hit_rate": 0.364
+        },
+        "24-72h": {
+          "n": 11,
+          "wins": 4,
+          "hit_rate": 0.364
+        },
+        ">72h": {
+          "n": 3,
+          "wins": 1,
+          "hit_rate": 0.333
+        }
+      },
+      "B": {
+        "<1h": {
+          "n": 56,
+          "wins": 34,
+          "hit_rate": 0.607
+        },
+        "1-6h": {
+          "n": 22,
+          "wins": 15,
+          "hit_rate": 0.682
+        },
+        "6-24h": {
+          "n": 16,
+          "wins": 7,
+          "hit_rate": 0.438
+        },
+        "24-72h": {
+          "n": 25,
+          "wins": 11,
+          "hit_rate": 0.44
+        },
+        ">72h": {
+          "n": 5,
+          "wins": 1,
+          "hit_rate": 0.2
+        }
+      }
+    }
+  },
+  "signal_quality": {
+    "ic": {
+      "ic": 0.1611,
+      "n": 710
+    },
+    "icir": {
+      "icir": 0.514,
+      "mean_ic": 0.1181,
+      "std_ic": 0.2296,
+      "weeks": 20
+    },
+    "weekly_ics": {
+      "2026-W30": 0.0708,
+      "2026-W31": 0.2482,
+      "2026-W32": 0.3271,
+      "2026-W33": 0.1305,
+      "2026-W34": 0.2906,
+      "2026-W35": 0.181,
+      "2026-W36": -0.1936,
+      "2026-W37": 0.3386,
+      "2026-W38": 0.1323,
+      "2026-W39": 0.2652,
+      "2026-W40": -0.0545,
+      "2026-W41": -0.0803,
+      "2026-W42": -0.4657,
+      "2026-W43": -0.2618,
+      "2026-W44": 0.2898,
+      "2026-W45": 0.0439,
+      "2026-W46": 0.1625,
+      "2026-W47": 0.2857,
+      "2026-W48": 0.2,
+      "2026-W49": 0.4515
+    }
+  },
+  "author_deletion_rates": [
+    {
+      "author": "QilanX",
+      "total": 5,
+      "checked": 4,
+      "deleted": 3,
+      "rate": 0.6
+    },
+    {
+      "author": "CryptoAnalystSignal",
+      "total": 201,
+      "checked": 48,
+      "deleted": 0,
+      "rate": 0.0
+    },
+    {
+      "author": "mastercrypto2020",
+      "total": 106,
+      "checked": 32,
+      "deleted": 0,
+      "rate": 0.0
+    },
+    {
+      "author": "BitmexSignalsFee",
+      "total": 58,
+      "checked": 0,
+      "deleted": 0,
+      "rate": 0.0
+    },
+    {
+      "author": "coinpediamarkets",
+      "total": 37,
+      "checked": 10,
+      "deleted": 0,
+      "rate": 0.0
+    },
+    {
+      "author": "Wall_Street_Levels",
+      "total": 36,
+      "checked": 1,
+      "deleted": 0,
+      "rate": 0.0
+    },
+    {
+      "author": "EhsanZeydabadi",
+      "total": 32,
+      "checked": 0,
+      "deleted": 0,
+      "rate": 0.0
+    },
+    {
+      "author": "cryptosignals0rg",
+      "total": 26,
+      "checked": 0,
+      "deleted": 0,
+      "rate": 0.0
+    },
+    {
+      "author": "MasterAnanda",
+      "total": 24,
+      "checked": 0,
+      "deleted": 0,
+      "rate": 0.0
+    },
+    {
+      "author": "kiv1n",
+      "total": 19,
+      "checked": 5,
+      "deleted": 0,
+      "rate": 0.0
+    },
+    {
+      "author": "Primal_Signals",
+      "total": 17,
+      "checked": 0,
+      "deleted": 0,
+      "rate": 0.0
+    },
+    {
+      "author": "aminrahmani888",
+      "total": 16,
+      "checked": 4,
+      "deleted": 0,
+      "rate": 0.0
+    },
+    {
+      "author": "Katsumi-Nohara",
+      "total": 14,
+      "checked": 5,
+      "deleted": 0,
+      "rate": 0.0
+    },
+    {
+      "author": "Master_Hunter",
+      "total": 14,
+      "checked": 4,
+      "deleted": 0,
+      "rate": 0.0
+    },
+    {
+      "author": "Terminator_Crypto_Analyst",
+      "total": 14,
+      "checked": 0,
+      "deleted": 0,
+      "rate": 0.0
+    },
+    {
+      "author": "XAUxBTC_Pro",
+      "total": 14,
+      "checked": 0,
+      "deleted": 0,
+      "rate": 0.0
+    },
+    {
+      "author": "Roddy01SIGNALSPROVIDER",
+      "total": 13,
+      "checked": 0,
+      "deleted": 0,
+      "rate": 0.0
+    },
+    {
+      "author": "CryptoPatel",
+      "total": 12,
+      "checked": 0,
+      "deleted": 0,
+      "rate": 0.0
+    },
+    {
+      "author": "DomicChaina",
+      "total": 12,
+      "checked": 3,
+      "deleted": 0,
+      "rate": 0.0
+    },
+    {
+      "author": "quantlinesystems",
+      "total": 12,
+      "checked": 0,
+      "deleted": 0,
+      "rate": 0.0
+    }
+  ],
+  "misses": {
+    "total": 16,
+    "class_counts": {
+      "이익반납": 6,
+      "중간": 2,
+      "즉시반전": 8
+    },
+    "signals": [
+      {
+        "coin": "SEI",
+        "author": "MasterAnanda",
+        "outcome": "timeboxed_loss",
+        "grade": "A",
+        "score": 64,
+        "mfe_pct": 5.492444592047034,
+        "mae_pct": -41.5498192491693,
+        "time_to_fail_h": 720.1,
+        "supply_verdict": "주의|매도 우위",
+        "position_verdict": "중립|조정중·RSI31",
+        "btc_regime": "above",
+        "failure_class": "이익반납"
+      },
+      {
+        "coin": "ETH",
+        "author": "investctl",
+        "outcome": "miss",
+        "grade": "A",
+        "score": 58,
+        "mfe_pct": 4.90523529507205,
+        "mae_pct": -11.789598504632291,
+        "time_to_fail_h": 41.1,
+        "supply_verdict": "주의|매도 우위",
+        "position_verdict": "우호|장기바닥·주RSI29",
+        "btc_regime": "below",
+        "failure_class": "이익반납"
+      },
+      {
+        "coin": "ZRO",
+        "author": "CryptoLancelotTradeIdeas",
+        "outcome": "miss",
+        "grade": "C",
+        "score": 42,
+        "mfe_pct": 1.6314079182969745,
+        "mae_pct": -27.155377096099997,
+        "time_to_fail_h": 17.9,
+        "supply_verdict": "주의|달러 강세",
+        "position_verdict": "우호|바닥권·4h급락",
+        "btc_regime": "below",
+        "failure_class": "중간"
+      },
+      {
+        "coin": "DOGE",
+        "author": "Wall_Street_Levels",
+        "outcome": "miss",
+        "grade": "D",
+        "score": 28,
+        "mfe_pct": 8.104964898925807,
+        "mae_pct": -10.292983117139427,
+        "time_to_fail_h": 346.7,
+        "supply_verdict": null,
+        "position_verdict": null,
+        "btc_regime": "below",
+        "failure_class": "이익반납"
+      },
+      {
+        "coin": "AVAX",
+        "author": "Primal_Signals",
+        "outcome": "miss",
+        "grade": "C",
+        "score": 45,
+        "mfe_pct": 1.1555964821735052,
+        "mae_pct": -10.804722814337739,
+        "time_to_fail_h": 72.0,
+        "supply_verdict": "주의|위험 회피",
+        "position_verdict": "중립|조정중·RSI32",
+        "btc_regime": "below",
+        "failure_class": "중간"
+      },
+      {
+        "coin": "UNI",
+        "author": "Aadil_A1000x",
+        "outcome": "miss",
+        "grade": "A",
+        "score": 56,
+        "mfe_pct": 3.6847323198942497,
+        "mae_pct": -6.833833075224886,
+        "time_to_fail_h": 21.3,
+        "supply_verdict": "주의|달러 강세",
+        "position_verdict": "중립|조정중·RSI32",
+        "btc_regime": "below",
+        "failure_class": "이익반납"
+      },
+      {
+        "coin": "XRP",
+        "author": "Aadil_A1000x",
+        "outcome": "miss",
+        "grade": "B",
+        "score": 49,
+        "mfe_pct": 0.5299375148303446,
+        "mae_pct": -14.363261995382782,
+        "time_to_fail_h": 53.7,
+        "supply_verdict": "주의|매도 우위",
+        "position_verdict": "주의|하락세·RSI32",
+        "btc_regime": "below",
+        "failure_class": "즉시반전"
+      },
+      {
+        "coin": "XRP",
+        "author": "Wall_Street_Levels",
+        "outcome": "timeboxed_loss",
+        "grade": "D",
+        "score": 28,
+        "mfe_pct": 0.9178611763318553,
+        "mae_pct": -15.018233477250826,
+        "time_to_fail_h": 168.0,
+        "supply_verdict": null,
+        "position_verdict": null,
+        "btc_regime": "below",
+        "failure_class": "즉시반전"
+      },
+      {
+        "coin": "ONT",
+        "author": "Altsignals",
+        "outcome": "miss",
+        "grade": "A",
+        "score": 75,
+        "mfe_pct": 0.23123521809086645,
+        "mae_pct": -6.496441129012166,
+        "time_to_fail_h": 6.8,
+        "supply_verdict": "주의|매도벽",
+        "position_verdict": "주의|하락세·RSI30",
+        "btc_regime": "below",
+        "failure_class": "즉시반전"
+      },
+      {
+        "coin": "AVAX",
+        "author": "Cypher-one",
+        "outcome": "miss",
+        "grade": "C",
+        "score": 45,
+        "mfe_pct": 0.0,
+        "mae_pct": -5.550914322844144,
+        "time_to_fail_h": 4.3,
+        "supply_verdict": "주의|달러 강세",
+        "position_verdict": "우호|바닥권·RSI29",
+        "btc_regime": "below",
+        "failure_class": "즉시반전"
+      },
+      {
+        "coin": "BTC",
+        "author": "mrsignalll",
+        "outcome": "miss",
+        "grade": "A",
+        "score": 65,
+        "mfe_pct": 5.850197203262303,
+        "mae_pct": -10.092718143116857,
+        "time_to_fail_h": 252.5,
+        "supply_verdict": "중립|",
+        "position_verdict": "우호|바닥권·RSI23",
+        "btc_regime": "below",
+        "failure_class": "이익반납"
+      },
+      {
+        "coin": "ZAMA",
+        "author": "Altsignals",
+        "outcome": "miss",
+        "grade": "A",
+        "score": 66,
+        "mfe_pct": 0.0,
+        "mae_pct": -8.491398400691892,
+        "time_to_fail_h": 9.7,
+        "supply_verdict": "주의|매도 우위",
+        "position_verdict": "중립|조정중·RSI38",
+        "btc_regime": "below",
+        "failure_class": "즉시반전"
+      },
+      {
+        "coin": "DOGE",
+        "author": "pullbacksignal",
+        "outcome": "miss",
+        "grade": "A",
+        "score": 76,
+        "mfe_pct": 0.0,
+        "mae_pct": -2.8605881958866455,
+        "time_to_fail_h": 0.9,
+        "supply_verdict": "주의|달러 강세",
+        "position_verdict": "주의|하락세·RSI35",
+        "btc_regime": "below",
+        "failure_class": "즉시반전"
+      },
+      {
+        "coin": "BCH",
+        "author": "ilia.gobadze",
+        "outcome": "miss",
+        "grade": "C",
+        "score": 45,
+        "mfe_pct": 0.19755311406092954,
+        "mae_pct": -3.49956104866335,
+        "time_to_fail_h": 3.0,
+        "supply_verdict": "중립|위험 회피",
+        "position_verdict": "주의|하락세·RSI43",
+        "btc_regime": "below",
+        "failure_class": "즉시반전"
+      },
+      {
+        "coin": "ICP",
+        "author": "Primal_Signals",
+        "outcome": "timeboxed_loss",
+        "grade": "D",
+        "score": 39,
+        "mfe_pct": 4.7705291598316535,
+        "mae_pct": -6.480934082175571,
+        "time_to_fail_h": 168.0,
+        "supply_verdict": "주의|위험 회피",
+        "position_verdict": "중립|조정중·RSI36",
+        "btc_regime": "below",
+        "failure_class": "이익반납"
+      },
+      {
+        "coin": "SUI",
+        "author": "EthanCryptoLab",
+        "outcome": "timeboxed_loss",
+        "grade": "D",
+        "score": 26,
+        "mfe_pct": 0.062388104837429355,
+        "mae_pct": -11.35679050302643,
+        "time_to_fail_h": 168.0,
+        "supply_verdict": null,
+        "position_verdict": null,
+        "btc_regime": "below",
+        "failure_class": "즉시반전"
+      }
+    ]
+  },
+  "post_age_stats": {
+    "<24h": {
+      "n": 450,
+      "wins": 192,
+      "win_rate": 0.43
+    },
+    "24-72h": {
+      "n": 181,
+      "wins": 86,
+      "win_rate": 0.48
+    },
+    "72-120h": {
+      "n": 53,
+      "wins": 21,
+      "win_rate": 0.4
+    },
+    "120h+": {
+      "n": 46,
+      "wins": 12,
+      "win_rate": 0.26
+    }
+  }
+}
