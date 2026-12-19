@@ -1,65 +1,65 @@
 {
-  "updated_at": 1797625468.7440238,
+  "updated_at": 1797712836.689992,
   "universe": [
     {
       "symbol": "1INCH",
       "ticker": "KRW-1INCH",
-      "rank": 298,
+      "rank": 297,
       "name": "1INCH",
-      "price_usd": 0.04920886,
+      "price_usd": 0.04996744,
       "tier_icon": "·",
-      "total_volume": 12766434,
-      "market_cap": 69989445
+      "total_volume": 12832901,
+      "market_cap": 71061081
     },
     {
       "symbol": "2Z",
       "ticker": "KRW-2Z",
-      "rank": 286,
+      "rank": 291,
       "name": "DoubleZero",
-      "price_usd": 0.01359943,
+      "price_usd": 0.01319509,
       "tier_icon": "·",
-      "total_volume": 1690697,
-      "market_cap": 74281304
+      "total_volume": 1304858,
+      "market_cap": 72124121
     },
     {
       "symbol": "A",
       "ticker": "KRW-A",
-      "rank": 235,
+      "rank": 238,
       "name": "Vaulta",
-      "price_usd": 0.057049,
+      "price_usd": 0.056361,
       "tier_icon": "·",
-      "total_volume": 5766777,
-      "market_cap": 96230770
+      "total_volume": 4181556,
+      "market_cap": 95082523
     },
     {
       "symbol": "AAVE",
       "ticker": "KRW-AAVE",
       "rank": 53,
       "name": "Aave",
-      "price_usd": 94.74,
+      "price_usd": 95.51,
       "tier_icon": "🥈",
-      "total_volume": 117003935,
-      "market_cap": 1463507199
+      "total_volume": 119181072,
+      "market_cap": 1475560826
     },
     {
       "symbol": "ADA",
       "ticker": "KRW-ADA",
       "rank": 18,
       "name": "Cardano",
-      "price_usd": 0.129894,
+      "price_usd": 0.133339,
       "tier_icon": "🥇",
-      "total_volume": 207902440,
-      "market_cap": 4885220764
+      "total_volume": 213083353,
+      "market_cap": 5015077807
     },
     {
       "symbol": "AERO",
       "ticker": "KRW-AERO",
-      "rank": 119,
+      "rank": 116,
       "name": "Aero",
-      "price_usd": 0.364319,
+      "price_usd": 0.405209,
       "tier_icon": "🥉",
-      "total_volume": 39881639,
-      "market_cap": 289345827
+      "total_volume": 39090353,
+      "market_cap": 321828889
     },
     {
       "symbol": "AGLD",
@@ -86,20 +86,20 @@
       "ticker": "KRW-AKT",
       "rank": 210,
       "name": "Akash Network",
-      "price_usd": 0.373173,
+      "price_usd": 0.37484,
       "tier_icon": "·",
-      "total_volume": 2023718,
-      "market_cap": 112312228
+      "total_volume": 1292431,
+      "market_cap": 112825355
     },
     {
       "symbol": "ALGO",
       "ticker": "KRW-ALGO",
-      "rank": 67,
+      "rank": 69,
       "name": "Algorand",
-      "price_usd": 0.106585,
+      "price_usd": 0.103298,
       "tier_icon": "🥈",
-      "total_volume": 63598299,
-      "market_cap": 968662779
+      "total_volume": 48149565,
+      "market_cap": 938800797
     },
     {
       "symbol": "ALT",
@@ -146,20 +146,20 @@
       "ticker": "KRW-APT",
       "rank": 115,
       "name": "Aptos",
-      "price_usd": 0.361052,
+      "price_usd": 0.373168,
       "tier_icon": "🥉",
-      "total_volume": 17545379,
-      "market_cap": 323194798
+      "total_volume": 19295180,
+      "market_cap": 334065725
     },
     {
       "symbol": "ARB",
       "ticker": "KRW-ARB",
-      "rank": 72,
+      "rank": 73,
       "name": "Arbitrum",
-      "price_usd": 0.108646,
+      "price_usd": 0.107615,
       "tier_icon": "🥈",
-      "total_volume": 94923304,
-      "market_cap": 782812241
+      "total_volume": 96924087,
+      "market_cap": 775445713
     },
     {
       "symbol": "ARDR",
@@ -224,12 +224,12 @@
     {
       "symbol": "ATOM",
       "ticker": "KRW-ATOM",
-      "rank": 92,
+      "rank": 89,
       "name": "Cosmos Hub",
-      "price_usd": 0.953242,
+      "price_usd": 0.989258,
       "tier_icon": "🥈",
-      "total_volume": 21482186,
-      "market_cap": 522347002
+      "total_volume": 19402639,
+      "market_cap": 542209400
     },
     {
       "symbol": "AUCTION",
@@ -246,10 +246,10 @@
       "ticker": "KRW-AVAX",
       "rank": 28,
       "name": "Avalanche",
-      "price_usd": 6.01,
+      "price_usd": 6.11,
       "tier_icon": "🥇",
-      "total_volume": 135618646,
-      "market_cap": 2685570297
+      "total_volume": 102390680,
+      "market_cap": 2731776966
     },
     {
       "symbol": "AVNT",
@@ -264,12 +264,12 @@
     {
       "symbol": "AWE",
       "ticker": "KRW-AWE",
-      "rank": 265,
+      "rank": 266,
       "name": "AWE Network",
-      "price_usd": 0.04165319,
+      "price_usd": 0.0421173,
       "tier_icon": "·",
-      "total_volume": 1132109,
-      "market_cap": 80914628
+      "total_volume": 1396274,
+      "market_cap": 81809496
     },
     {
       "symbol": "AXL",
@@ -284,12 +284,12 @@
     {
       "symbol": "AXS",
       "ticker": "KRW-AXS",
-      "rank": 238,
+      "rank": 239,
       "name": "Axie Infinity",
-      "price_usd": 0.539047,
+      "price_usd": 0.539998,
       "tier_icon": "·",
-      "total_volume": 7533488,
-      "market_cap": 94865809
+      "total_volume": 14347971,
+      "market_cap": 95031615
     },
     {
       "symbol": "AZTEC",
@@ -334,32 +334,32 @@
     {
       "symbol": "BAT",
       "ticker": "KRW-BAT",
-      "rank": 236,
+      "rank": 230,
       "name": "Basic Attention",
-      "price_usd": 0.063923,
+      "price_usd": 0.06626,
       "tier_icon": "·",
-      "total_volume": 7278866,
-      "market_cap": 95616738
+      "total_volume": 10758526,
+      "market_cap": 99307998
     },
     {
       "symbol": "BCH",
       "ticker": "KRW-BCH",
       "rank": 22,
       "name": "Bitcoin Cash",
-      "price_usd": 178.36,
+      "price_usd": 181.86,
       "tier_icon": "🥇",
-      "total_volume": 92042509,
-      "market_cap": 3590804403
+      "total_volume": 98003704,
+      "market_cap": 3662309184
     },
     {
       "symbol": "BEAM",
       "ticker": "KRW-BEAM",
-      "rank": 138,
+      "rank": 146,
       "name": "Beam",
-      "price_usd": 0.00362904,
+      "price_usd": 0.00357322,
       "tier_icon": "🥉",
-      "total_volume": 15436924,
-      "market_cap": 208618545
+      "total_volume": 5075489,
+      "market_cap": 205411890
     },
     {
       "symbol": "BERA",
@@ -464,42 +464,42 @@
     {
       "symbol": "BSV",
       "ticker": "KRW-BSV",
-      "rank": 120,
+      "rank": 121,
       "name": "Bitcoin SV",
-      "price_usd": 13.81,
+      "price_usd": 13.91,
       "tier_icon": "🥉",
-      "total_volume": 4188581,
-      "market_cap": 277992774
+      "total_volume": 4952477,
+      "market_cap": 279882221
     },
     {
       "symbol": "BTC",
       "ticker": "KRW-BTC",
       "rank": 1,
       "name": "Bitcoin",
-      "price_usd": 45602,
+      "price_usd": 47014,
       "tier_icon": "💎",
-      "total_volume": 27853186706,
-      "market_cap": 917707181414
+      "total_volume": 21714438143,
+      "market_cap": 946221667781
     },
     {
       "symbol": "BTT",
       "ticker": "KRW-BTT",
-      "rank": 107,
+      "rank": 110,
       "name": "BitTorrent",
-      "price_usd": 3.72998e-07,
+      "price_usd": 3.78312e-07,
       "tier_icon": "🥉",
-      "total_volume": 14417316,
-      "market_cap": 361200489
+      "total_volume": 12331538,
+      "market_cap": 366213905
     },
     {
       "symbol": "CAP",
       "ticker": "KRW-CAP",
-      "rank": 178,
+      "rank": 179,
       "name": "Cap",
-      "price_usd": 0.091025,
+      "price_usd": 0.091722,
       "tier_icon": "🥉",
-      "total_volume": 40310770,
-      "market_cap": 141999750
+      "total_volume": 8638209,
+      "market_cap": 143079584
     },
     {
       "symbol": "CARV",
@@ -524,12 +524,12 @@
     {
       "symbol": "CC",
       "ticker": "KRW-CC",
-      "rank": 25,
+      "rank": 24,
       "name": "Canton",
-      "price_usd": 0.076174,
+      "price_usd": 0.078152,
       "tier_icon": "🥇",
-      "total_volume": 12909676,
-      "market_cap": 3065722060
+      "total_volume": 6179862,
+      "market_cap": 3145713988
     },
     {
       "symbol": "CELO",
@@ -554,12 +554,12 @@
     {
       "symbol": "CFX",
       "ticker": "KRW-CFX",
-      "rank": 160,
+      "rank": 165,
       "name": "Conflux",
-      "price_usd": 0.03120653,
+      "price_usd": 0.03020723,
       "tier_icon": "🥉",
-      "total_volume": 5035706,
-      "market_cap": 164231488
+      "total_volume": 4254774,
+      "market_cap": 159016645
     },
     {
       "symbol": "CHIP",
@@ -574,12 +574,12 @@
     {
       "symbol": "CHZ",
       "ticker": "KRW-CHZ",
-      "rank": 291,
+      "rank": 293,
       "name": "Chiliz",
-      "price_usd": 0.0066952,
+      "price_usd": 0.00673523,
       "tier_icon": "·",
-      "total_volume": 9768073,
-      "market_cap": 71420826
+      "total_volume": 11974367,
+      "market_cap": 71846072
     },
     {
       "symbol": "CKB",
@@ -594,12 +594,12 @@
     {
       "symbol": "COMP",
       "ticker": "KRW-COMP",
-      "rank": 222,
+      "rank": 224,
       "name": "Compound",
-      "price_usd": 10.31,
+      "price_usd": 10.21,
       "tier_icon": "·",
-      "total_volume": 14094556,
-      "market_cap": 103067434
+      "total_volume": 14129915,
+      "market_cap": 102037522
     },
     {
       "symbol": "COW",
@@ -626,20 +626,20 @@
       "ticker": "KRW-CRO",
       "rank": 43,
       "name": "Cronos",
-      "price_usd": 0.03488873,
+      "price_usd": 0.03446637,
       "tier_icon": "🥇",
-      "total_volume": 5566225,
-      "market_cap": 1854964506
+      "total_volume": 5044419,
+      "market_cap": 1832586195
     },
     {
       "symbol": "CRV",
       "ticker": "KRW-CRV",
-      "rank": 137,
+      "rank": 136,
       "name": "Curve DAO",
-      "price_usd": 0.132485,
+      "price_usd": 0.134514,
       "tier_icon": "🥉",
-      "total_volume": 22505343,
-      "market_cap": 211456503
+      "total_volume": 23420864,
+      "market_cap": 214739472
     },
     {
       "symbol": "CTC",
@@ -684,12 +684,12 @@
     {
       "symbol": "DOGE",
       "ticker": "KRW-DOGE",
-      "rank": 14,
+      "rank": 13,
       "name": "Dogecoin",
-      "price_usd": 0.04740133,
+      "price_usd": 0.04963093,
       "tier_icon": "🥇",
-      "total_volume": 441779465,
-      "market_cap": 7451705840
+      "total_volume": 395363709,
+      "market_cap": 7802553477
     },
     {
       "symbol": "DOOD",
@@ -714,22 +714,22 @@
     {
       "symbol": "DOT",
       "ticker": "KRW-DOT",
-      "rank": 66,
+      "rank": 65,
       "name": "Polkadot",
-      "price_usd": 0.580814,
+      "price_usd": 0.591311,
       "tier_icon": "🥈",
-      "total_volume": 58924520,
-      "market_cap": 997440382
+      "total_volume": 47880640,
+      "market_cap": 1015535643
     },
     {
       "symbol": "DRV",
       "ticker": "KRW-DRV",
-      "rank": 104,
+      "rank": 108,
       "name": "Derive",
-      "price_usd": 0.357037,
+      "price_usd": 0.347808,
       "tier_icon": "🥉",
-      "total_volume": 15364871,
-      "market_cap": 379628453
+      "total_volume": 5423209,
+      "market_cap": 369821333
     },
     {
       "symbol": "EDGE",
@@ -744,12 +744,12 @@
     {
       "symbol": "EGLD",
       "ticker": "KRW-EGLD",
-      "rank": 271,
+      "rank": 275,
       "name": "MultiversX",
       "price_usd": 2.49,
       "tier_icon": "·",
-      "total_volume": 47205503,
-      "market_cap": 78198410
+      "total_volume": 6611565,
+      "market_cap": 78263525
     },
     {
       "symbol": "ELF",
@@ -774,22 +774,22 @@
     {
       "symbol": "ENA",
       "ticker": "KRW-ENA",
-      "rank": 47,
+      "rank": 46,
       "name": "Ethena",
-      "price_usd": 0.117549,
+      "price_usd": 0.12836,
       "tier_icon": "🥇",
-      "total_volume": 248221956,
-      "market_cap": 1597931132
+      "total_volume": 305864323,
+      "market_cap": 1745060888
     },
     {
       "symbol": "ENS",
       "ticker": "KRW-ENS",
-      "rank": 193,
+      "rank": 190,
       "name": "Ethereum Name Service",
-      "price_usd": 2.99,
+      "price_usd": 3.04,
       "tier_icon": "🥉",
-      "total_volume": 9141758,
-      "market_cap": 126313473
+      "total_volume": 6400330,
+      "market_cap": 128661979
     },
     {
       "symbol": "ENSO",
@@ -824,32 +824,32 @@
     {
       "symbol": "ETC",
       "ticker": "KRW-ETC",
-      "rank": 73,
+      "rank": 72,
       "name": "Ethereum Classic",
-      "price_usd": 4.8,
+      "price_usd": 4.97,
       "tier_icon": "🥈",
-      "total_volume": 16046415,
-      "market_cap": 764521339
+      "total_volume": 18211469,
+      "market_cap": 792617424
     },
     {
       "symbol": "ETH",
       "ticker": "KRW-ETH",
       "rank": 2,
       "name": "Ethereum",
-      "price_usd": 1497.49,
+      "price_usd": 1547.66,
       "tier_icon": "💎",
-      "total_volume": 11087256324,
-      "market_cap": 183164461777
+      "total_volume": 9316426194,
+      "market_cap": 189314926985
     },
     {
       "symbol": "ETHFI",
       "ticker": "KRW-ETHFI",
-      "rank": 102,
+      "rank": 104,
       "name": "Ether.fi",
-      "price_usd": 0.383148,
+      "price_usd": 0.382074,
       "tier_icon": "🥉",
-      "total_volume": 13975661,
-      "market_cap": 382587099
+      "total_volume": 13652436,
+      "market_cap": 381517695
     },
     {
       "symbol": "EUL",
@@ -866,10 +866,10 @@
       "ticker": "KRW-EURC",
       "rank": 93,
       "name": "EURC",
-      "price_usd": 1.068,
+      "price_usd": 1.067,
       "tier_icon": "🥈",
-      "total_volume": 27888588,
-      "market_cap": 511609180
+      "total_volume": 12150848,
+      "market_cap": 510522388
     },
     {
       "symbol": "F",
@@ -894,22 +894,22 @@
     {
       "symbol": "FF",
       "ticker": "KRW-FF",
-      "rank": 148,
+      "rank": 150,
       "name": "Falcon Finance",
-      "price_usd": 0.051887,
+      "price_usd": 0.052795,
       "tier_icon": "🥉",
-      "total_volume": 22610653,
-      "market_cap": 194531450
+      "total_volume": 32342298,
+      "market_cap": 197933959
     },
     {
       "symbol": "FIL",
       "ticker": "KRW-FIL",
-      "rank": 103,
+      "rank": 102,
       "name": "Filecoin",
-      "price_usd": 0.444414,
+      "price_usd": 0.456812,
       "tier_icon": "🥉",
-      "total_volume": 62523617,
-      "market_cap": 381783631
+      "total_volume": 56043403,
+      "market_cap": 392575579
     },
     {
       "symbol": "FLOCK",
@@ -924,12 +924,12 @@
     {
       "symbol": "FLUID",
       "ticker": "KRW-FLUID",
-      "rank": 228,
+      "rank": 235,
       "name": "Fluid",
-      "price_usd": 1.2,
+      "price_usd": 1.16,
       "tier_icon": "·",
-      "total_volume": 2403648,
-      "market_cap": 100109916
+      "total_volume": 2202643,
+      "market_cap": 96933865
     },
     {
       "symbol": "FOLD",
@@ -974,22 +974,22 @@
     {
       "symbol": "GEOD",
       "ticker": "KRW-GEOD",
-      "rank": 182,
+      "rank": 181,
       "name": "Geodnet",
-      "price_usd": 0.180521,
+      "price_usd": 0.184695,
       "tier_icon": "🥉",
-      "total_volume": 441567,
-      "market_cap": 136127032
+      "total_volume": 400546,
+      "market_cap": 139250794
     },
     {
       "symbol": "GLM",
       "ticker": "KRW-GLM",
-      "rank": 279,
+      "rank": 282,
       "name": "Golem",
-      "price_usd": 0.075724,
+      "price_usd": 0.076567,
       "tier_icon": "·",
-      "total_volume": 1732483,
-      "market_cap": 75691433
+      "total_volume": 1719598,
+      "market_cap": 76567147
     },
     {
       "symbol": "GMT",
@@ -1004,12 +1004,12 @@
     {
       "symbol": "GRT",
       "ticker": "KRW-GRT",
-      "rank": 165,
+      "rank": 164,
       "name": "The Graph",
-      "price_usd": 0.01419402,
+      "price_usd": 0.01439452,
       "tier_icon": "🥉",
-      "total_volume": 3225718,
-      "market_cap": 157531426
+      "total_volume": 4655015,
+      "market_cap": 159770315
     },
     {
       "symbol": "GRVT",
@@ -1026,10 +1026,10 @@
       "ticker": "KRW-HBAR",
       "rank": 39,
       "name": "Hedera",
-      "price_usd": 0.04744278,
+      "price_usd": 0.04835692,
       "tier_icon": "🥇",
-      "total_volume": 58488821,
-      "market_cap": 2104054456
+      "total_volume": 38705105,
+      "market_cap": 2144732080
     },
     {
       "symbol": "HIVE",
@@ -1094,12 +1094,12 @@
     {
       "symbol": "ICP",
       "ticker": "KRW-ICP",
-      "rank": 71,
+      "rank": 70,
       "name": "Internet Computer",
-      "price_usd": 1.47,
+      "price_usd": 1.55,
       "tier_icon": "🥈",
-      "total_volume": 24835912,
-      "market_cap": 822750853
+      "total_volume": 25828073,
+      "market_cap": 866302297
     },
     {
       "symbol": "ID",
@@ -1134,12 +1134,12 @@
     {
       "symbol": "INJ",
       "ticker": "KRW-INJ",
-      "rank": 97,
+      "rank": 95,
       "name": "Injective",
-      "price_usd": 4.88,
+      "price_usd": 5.09,
       "tier_icon": "🥈",
-      "total_volume": 55645929,
-      "market_cap": 487794729
+      "total_volume": 44898224,
+      "market_cap": 508907311
     },
     {
       "symbol": "IO",
@@ -1164,12 +1164,12 @@
     {
       "symbol": "IOTA",
       "ticker": "KRW-IOTA",
-      "rank": 203,
+      "rank": 200,
       "name": "IOTA",
-      "price_usd": 0.02486481,
-      "tier_icon": "·",
-      "total_volume": 8359441,
-      "market_cap": 119204434
+      "price_usd": 0.02500468,
+      "tier_icon": "🥉",
+      "total_volume": 5403432,
+      "market_cap": 119893073
     },
     {
       "symbol": "IQ",
@@ -1194,42 +1194,42 @@
     {
       "symbol": "JPYC",
       "ticker": "KRW-JPYC",
-      "rank": 266,
+      "rank": 271,
       "name": "JPY Coin",
-      "price_usd": 0.00619554,
+      "price_usd": 0.00617736,
       "tier_icon": "·",
-      "total_volume": 344383,
-      "market_cap": 80389984
+      "total_volume": 235921,
+      "market_cap": 80154194
     },
     {
       "symbol": "JST",
       "ticker": "KRW-JST",
       "rank": 57,
       "name": "JUST",
-      "price_usd": 0.161727,
+      "price_usd": 0.162257,
       "tier_icon": "🥈",
-      "total_volume": 13734719,
-      "market_cap": 1296726409
+      "total_volume": 21139264,
+      "market_cap": 1301287125
     },
     {
       "symbol": "JTO",
       "ticker": "KRW-JTO",
-      "rank": 253,
+      "rank": 256,
       "name": "Jito",
-      "price_usd": 0.154039,
+      "price_usd": 0.154782,
       "tier_icon": "·",
-      "total_volume": 11794042,
-      "market_cap": 85074237
+      "total_volume": 13595105,
+      "market_cap": 85486375
     },
     {
       "symbol": "JUP",
       "ticker": "KRW-JUP",
       "rank": 79,
       "name": "Jupiter",
-      "price_usd": 0.19971,
+      "price_usd": 0.200456,
       "tier_icon": "🥈",
-      "total_volume": 31937893,
-      "market_cap": 662910536
+      "total_volume": 30113898,
+      "market_cap": 665705189
     },
     {
       "symbol": "KAITO",
@@ -1264,22 +1264,22 @@
     {
       "symbol": "KITE",
       "ticker": "KRW-KITE",
-      "rank": 169,
+      "rank": 172,
       "name": "Kite",
-      "price_usd": 0.064632,
+      "price_usd": 0.064492,
       "tier_icon": "🥉",
-      "total_volume": 11207201,
-      "market_cap": 154548110
+      "total_volume": 9354944,
+      "market_cap": 154186983
     },
     {
       "symbol": "KMNO",
       "ticker": "KRW-KMNO",
-      "rank": 218,
+      "rank": 216,
       "name": "Kamino",
-      "price_usd": 0.01700215,
+      "price_usd": 0.01716393,
       "tier_icon": "·",
-      "total_volume": 1491801,
-      "market_cap": 106228486
+      "total_volume": 1698105,
+      "market_cap": 107368638
     },
     {
       "symbol": "KNC",
@@ -1326,20 +1326,20 @@
       "ticker": "KRW-LINK",
       "rank": 16,
       "name": "Chainlink",
-      "price_usd": 7.73,
+      "price_usd": 7.86,
       "tier_icon": "🥇",
-      "total_volume": 185897271,
-      "market_cap": 5930874219
+      "total_volume": 160508409,
+      "market_cap": 6116970215
     },
     {
       "symbol": "LIT",
       "ticker": "KRW-LIT",
-      "rank": 83,
+      "rank": 81,
       "name": "Lighter",
-      "price_usd": 2.5,
+      "price_usd": 2.62,
       "tier_icon": "🥈",
-      "total_volume": 30963383,
-      "market_cap": 624399912
+      "total_volume": 40651747,
+      "market_cap": 654254789
     },
     {
       "symbol": "LPT",
@@ -1364,12 +1364,12 @@
     {
       "symbol": "MANA",
       "ticker": "KRW-MANA",
-      "rank": 232,
+      "rank": 233,
       "name": "Decentraland",
-      "price_usd": 0.0496459,
+      "price_usd": 0.04982634,
       "tier_icon": "·",
-      "total_volume": 6324776,
-      "market_cap": 97219405
+      "total_volume": 4718316,
+      "market_cap": 97575217
     },
     {
       "symbol": "MASK",
@@ -1504,12 +1504,12 @@
     {
       "symbol": "MNT",
       "ticker": "KRW-MNT",
-      "rank": 81,
+      "rank": 80,
       "name": "Mantle",
-      "price_usd": 0.196848,
+      "price_usd": 0.200525,
       "tier_icon": "🥈",
-      "total_volume": 51640259,
-      "market_cap": 651961223
+      "total_volume": 27518657,
+      "market_cap": 664275022
     },
     {
       "symbol": "MOC",
@@ -1534,12 +1534,12 @@
     {
       "symbol": "MON",
       "ticker": "KRW-MON",
-      "rank": 132,
+      "rank": 133,
       "name": "Monad",
-      "price_usd": 0.00878974,
+      "price_usd": 0.00873355,
       "tier_icon": "🥉",
-      "total_volume": 38745128,
-      "market_cap": 228039163
+      "total_volume": 22822831,
+      "market_cap": 226617318
     },
     {
       "symbol": "MOODENG",
@@ -1554,12 +1554,12 @@
     {
       "symbol": "MORPHO",
       "ticker": "KRW-MORPHO",
-      "rank": 63,
+      "rank": 58,
       "name": "Morpho",
-      "price_usd": 1.49,
+      "price_usd": 1.72,
       "tier_icon": "🥈",
-      "total_volume": 10331701,
-      "market_cap": 1058388873
+      "total_volume": 28980967,
+      "market_cap": 1221432822
     },
     {
       "symbol": "MOVE",
@@ -1604,22 +1604,22 @@
     {
       "symbol": "NEAR",
       "ticker": "KRW-NEAR",
-      "rank": 24,
+      "rank": 25,
       "name": "NEAR Protocol",
-      "price_usd": 2.34,
+      "price_usd": 2.38,
       "tier_icon": "🥇",
-      "total_volume": 254051100,
-      "market_cap": 3071431118
+      "total_volume": 260279183,
+      "market_cap": 3134252539
     },
     {
       "symbol": "NEO",
       "ticker": "KRW-NEO",
-      "rank": 233,
+      "rank": 232,
       "name": "NEO",
-      "price_usd": 1.38,
+      "price_usd": 1.4,
       "tier_icon": "·",
-      "total_volume": 2066721,
-      "market_cap": 97100878
+      "total_volume": 2564285,
+      "market_cap": 98832761
     },
     {
       "symbol": "NEWT",
@@ -1642,24 +1642,14 @@
       "market_cap": null
     },
     {
-      "symbol": "O",
-      "ticker": "KRW-O",
-      "rank": 197,
-      "name": "o1.exchange",
-      "price_usd": 0.773595,
-      "tier_icon": "🥉",
-      "total_volume": 54528902,
-      "market_cap": 123775185
-    },
-    {
       "symbol": "ONDO",
       "ticker": "KRW-ONDO",
-      "rank": 64,
+      "rank": 63,
       "name": "Ondo",
-      "price_usd": 0.214679,
+      "price_usd": 0.220509,
       "tier_icon": "🥈",
-      "total_volume": 65198111,
-      "market_cap": 1045341033
+      "total_volume": 54462744,
+      "market_cap": 1073725877
     },
     {
       "symbol": "ONG",
@@ -1684,12 +1674,12 @@
     {
       "symbol": "OP",
       "ticker": "KRW-OP",
-      "rank": 171,
+      "rank": 178,
       "name": "Optimism",
-      "price_usd": 0.065482,
+      "price_usd": 0.063248,
       "tier_icon": "🥉",
-      "total_volume": 23139119,
-      "market_cap": 150003631
+      "total_volume": 23888910,
+      "market_cap": 144890870
     },
     {
       "symbol": "OPEN",
@@ -1744,42 +1734,42 @@
     {
       "symbol": "PENDLE",
       "ticker": "KRW-PENDLE",
-      "rank": 167,
+      "rank": 160,
       "name": "Pendle",
-      "price_usd": 0.892711,
+      "price_usd": 0.945259,
       "tier_icon": "🥉",
-      "total_volume": 24757324,
-      "market_cap": 155478761
+      "total_volume": 29179766,
+      "market_cap": 164632633
     },
     {
       "symbol": "PENGU",
       "ticker": "KRW-PENGU",
-      "rank": 140,
+      "rank": 139,
       "name": "Pudgy Penguins",
-      "price_usd": 0.00329823,
+      "price_usd": 0.00337442,
       "tier_icon": "🥉",
-      "total_volume": 22875280,
-      "market_cap": 207328004
+      "total_volume": 17558638,
+      "market_cap": 212109610
     },
     {
       "symbol": "PEPE",
       "ticker": "KRW-PEPE",
-      "rank": 48,
+      "rank": 47,
       "name": "Pepe",
-      "price_usd": 3.79e-06,
+      "price_usd": 4.12e-06,
       "tier_icon": "🥇",
-      "total_volume": 223399308,
-      "market_cap": 1595661347
+      "total_volume": 367728114,
+      "market_cap": 1733674237
     },
     {
       "symbol": "PIEVERSE",
       "ticker": "KRW-PIEVERSE",
-      "rank": 61,
+      "rank": 66,
       "name": "Pieverse",
-      "price_usd": 4.06,
+      "price_usd": 3.66,
       "tier_icon": "🥈",
-      "total_volume": 34202206,
-      "market_cap": 1116429531
+      "total_volume": 19339070,
+      "market_cap": 1008667458
     },
     {
       "symbol": "PLUME",
@@ -1806,10 +1796,10 @@
       "ticker": "KRW-POL",
       "rank": 82,
       "name": "POL (ex-MATIC)",
-      "price_usd": 0.059419,
+      "price_usd": 0.060056,
       "tier_icon": "🥈",
-      "total_volume": 37719444,
-      "market_cap": 633967283
+      "total_volume": 29887375,
+      "market_cap": 640827441
     },
     {
       "symbol": "POLYX",
@@ -1844,22 +1834,22 @@
     {
       "symbol": "PROM",
       "ticker": "KRW-PROM",
-      "rank": 293,
+      "rank": 295,
       "name": "Prom",
       "price_usd": 3.91,
       "tier_icon": "·",
-      "total_volume": 9831359,
-      "market_cap": 71232293
+      "total_volume": 7506309,
+      "market_cap": 71293555
     },
     {
       "symbol": "PROS",
       "ticker": "KRW-PROS",
-      "rank": 284,
+      "rank": 270,
       "name": "Pharos",
-      "price_usd": 0.548673,
+      "price_usd": 0.593311,
       "tier_icon": "·",
-      "total_volume": 6928977,
-      "market_cap": 74506212
+      "total_volume": 3656332,
+      "market_cap": 80452936
     },
     {
       "symbol": "PROVE",
@@ -1874,12 +1864,12 @@
     {
       "symbol": "PUMP",
       "ticker": "KRW-PUMP",
-      "rank": 68,
+      "rank": 67,
       "name": "Pump.fun",
-      "price_usd": 0.0027588,
+      "price_usd": 0.00287847,
       "tier_icon": "🥈",
-      "total_volume": 77116670,
-      "market_cap": 961143748
+      "total_volume": 65180763,
+      "market_cap": 1002499321
     },
     {
       "symbol": "PUNDIX",
@@ -1894,12 +1884,12 @@
     {
       "symbol": "PYTH",
       "ticker": "KRW-PYTH",
-      "rank": 114,
+      "rank": 112,
       "name": "Pyth Network",
-      "price_usd": 0.04156548,
+      "price_usd": 0.04489267,
       "tier_icon": "🥉",
-      "total_volume": 16003876,
-      "market_cap": 327326388
+      "total_volume": 11827584,
+      "market_cap": 353652889
     },
     {
       "symbol": "QKC",
@@ -1934,12 +1924,12 @@
     {
       "symbol": "RAY",
       "ticker": "KRW-RAY",
-      "rank": 111,
+      "rank": 114,
       "name": "Raydium",
       "price_usd": 1.28,
       "tier_icon": "🥉",
-      "total_volume": 19086179,
-      "market_cap": 345806043
+      "total_volume": 12330999,
+      "market_cap": 345052549
     },
     {
       "symbol": "RE",
@@ -1966,10 +1956,10 @@
       "ticker": "KRW-RENDER",
       "rank": 87,
       "name": "Render",
-      "price_usd": 1.053,
+      "price_usd": 1.081,
       "tier_icon": "🥈",
-      "total_volume": 23488667,
-      "market_cap": 585888018
+      "total_volume": 20006421,
+      "market_cap": 601752113
     },
     {
       "symbol": "SAFE",
@@ -1996,10 +1986,10 @@
       "ticker": "KRW-SAND",
       "rank": 250,
       "name": "The Sandbox",
-      "price_usd": 0.02917677,
+      "price_usd": 0.02974,
       "tier_icon": "·",
-      "total_volume": 18961754,
-      "market_cap": 85710843
+      "total_volume": 17890292,
+      "market_cap": 87365470
     },
     {
       "symbol": "SC",
@@ -2014,32 +2004,32 @@
     {
       "symbol": "SEI",
       "ticker": "KRW-SEI",
-      "rank": 143,
+      "rank": 140,
       "name": "Sei",
-      "price_usd": 0.03042248,
+      "price_usd": 0.0311116,
       "tier_icon": "🥉",
-      "total_volume": 16336498,
-      "market_cap": 204176677
+      "total_volume": 17197338,
+      "market_cap": 209116647
     },
     {
       "symbol": "SENT",
       "ticker": "KRW-SENT",
-      "rank": 147,
+      "rank": 151,
       "name": "Sentient",
-      "price_usd": 0.02716543,
+      "price_usd": 0.02729139,
       "tier_icon": "🥉",
-      "total_volume": 12035270,
-      "market_cap": 196620190
+      "total_volume": 5965616,
+      "market_cap": 197528415
     },
     {
       "symbol": "SHIB",
       "ticker": "KRW-SHIB",
       "rank": 42,
       "name": "Shiba Inu",
-      "price_usd": 3.21e-06,
+      "price_usd": 3.26e-06,
       "tier_icon": "🥇",
-      "total_volume": 38535166,
-      "market_cap": 1893027459
+      "total_volume": 45823707,
+      "market_cap": 1923812329
     },
     {
       "symbol": "SIGN",
@@ -2054,12 +2044,12 @@
     {
       "symbol": "SKR",
       "ticker": "KRW-SKR",
-      "rank": 297,
-      "name": "Seeker",
-      "price_usd": 0.00934787,
+      "rank": null,
+      "name": "SKR",
+      "price_usd": null,
       "tier_icon": "·",
-      "total_volume": 1994174,
-      "market_cap": 70045348
+      "total_volume": null,
+      "market_cap": null
     },
     {
       "symbol": "SLX",
@@ -2086,10 +2076,10 @@
       "ticker": "KRW-SOL",
       "rank": 7,
       "name": "Solana",
-      "price_usd": 57.5,
+      "price_usd": 59.84,
       "tier_icon": "💎",
-      "total_volume": 2845516517,
-      "market_cap": 34250923151
+      "total_volume": 2771504737,
+      "market_cap": 35651961388
     },
     {
       "symbol": "SOMI",
@@ -2114,12 +2104,12 @@
     {
       "symbol": "SOON",
       "ticker": "KRW-SOON",
-      "rank": 175,
+      "rank": 176,
       "name": "SOON",
-      "price_usd": 0.219134,
+      "price_usd": 0.218163,
       "tier_icon": "🥉",
-      "total_volume": 6590535,
-      "market_cap": 145595328
+      "total_volume": 6479686,
+      "market_cap": 144932215
     },
     {
       "symbol": "SPK",
@@ -2134,12 +2124,12 @@
     {
       "symbol": "SPX",
       "ticker": "KRW-SPX",
-      "rank": 130,
+      "rank": 129,
       "name": "SPX6900",
-      "price_usd": 0.246691,
+      "price_usd": 0.253052,
       "tier_icon": "🥉",
-      "total_volume": 4053945,
-      "market_cap": 229666389
+      "total_volume": 3468885,
+      "market_cap": 235585648
     },
     {
       "symbol": "STEEM",
@@ -2166,30 +2156,30 @@
       "ticker": "KRW-STX",
       "rank": 105,
       "name": "Stacks",
-      "price_usd": 0.195004,
+      "price_usd": 0.201492,
       "tier_icon": "🥉",
-      "total_volume": 17942064,
-      "market_cap": 368789943
+      "total_volume": 12481923,
+      "market_cap": 381106460
     },
     {
       "symbol": "SUI",
       "ticker": "KRW-SUI",
-      "rank": 34,
+      "rank": 33,
       "name": "Sui",
-      "price_usd": 0.58359,
+      "price_usd": 0.602501,
       "tier_icon": "🥇",
-      "total_volume": 190032749,
-      "market_cap": 2427525862
+      "total_volume": 252913499,
+      "market_cap": 2506417014
     },
     {
       "symbol": "SUN",
       "ticker": "KRW-SUN",
       "rank": 127,
       "name": "Sun Token",
-      "price_usd": 0.01303533,
+      "price_usd": 0.01311991,
       "tier_icon": "🥉",
-      "total_volume": 11825900,
-      "market_cap": 250473106
+      "total_volume": 10459921,
+      "market_cap": 252120005
     },
     {
       "symbol": "SUPER",
@@ -2204,12 +2194,12 @@
     {
       "symbol": "SYRUP",
       "ticker": "KRW-SYRUP",
-      "rank": 275,
+      "rank": 274,
       "name": "Maple Finance",
-      "price_usd": 0.066038,
+      "price_usd": 0.067175,
       "tier_icon": "·",
-      "total_volume": 3160764,
-      "market_cap": 77074749
+      "total_volume": 3577168,
+      "market_cap": 78410941
     },
     {
       "symbol": "T",
@@ -2234,12 +2224,12 @@
     {
       "symbol": "TAO",
       "ticker": "KRW-TAO",
-      "rank": 41,
+      "rank": 40,
       "name": "Bittensor",
-      "price_usd": 162.82,
+      "price_usd": 176.39,
       "tier_icon": "🥇",
-      "total_volume": 88332526,
-      "market_cap": 1910402155
+      "total_volume": 119336302,
+      "market_cap": 2069633032
     },
     {
       "symbol": "TFUEL",
@@ -2256,20 +2246,20 @@
       "ticker": "KRW-THETA",
       "rank": 204,
       "name": "Theta Network",
-      "price_usd": 0.116787,
+      "price_usd": 0.117115,
       "tier_icon": "·",
-      "total_volume": 2650620,
-      "market_cap": 116786570
+      "total_volume": 2674541,
+      "market_cap": 117095237
     },
     {
       "symbol": "TIA",
       "ticker": "KRW-TIA",
-      "rank": 126,
+      "rank": 125,
       "name": "Celestia",
-      "price_usd": 0.250904,
+      "price_usd": 0.253292,
       "tier_icon": "🥉",
-      "total_volume": 16348053,
-      "market_cap": 250914040
+      "total_volume": 17283985,
+      "market_cap": 253390908
     },
     {
       "symbol": "TOKAMAK",
@@ -2294,12 +2284,12 @@
     {
       "symbol": "TRAC",
       "ticker": "KRW-TRAC",
-      "rank": 239,
+      "rank": 242,
       "name": "OriginTrail",
-      "price_usd": 0.209785,
+      "price_usd": 0.207433,
       "tier_icon": "·",
-      "total_volume": 823922,
-      "market_cap": 93831467
+      "total_volume": 1859517,
+      "market_cap": 92789726
     },
     {
       "symbol": "TREE",
@@ -2314,12 +2304,12 @@
     {
       "symbol": "TRUMP",
       "ticker": "KRW-TRUMP",
-      "rank": 122,
+      "rank": 120,
       "name": "Official Trump",
-      "price_usd": 0.752703,
+      "price_usd": 0.773792,
       "tier_icon": "🥉",
-      "total_volume": 83516830,
-      "market_cap": 269332557
+      "total_volume": 65384466,
+      "market_cap": 285211421
     },
     {
       "symbol": "TRUST",
@@ -2336,20 +2326,20 @@
       "ticker": "KRW-TRX",
       "rank": 9,
       "name": "TRON",
-      "price_usd": 0.281637,
+      "price_usd": 0.283312,
       "tier_icon": "💎",
-      "total_volume": 275879050,
-      "market_cap": 26781824685
+      "total_volume": 174971573,
+      "market_cap": 26941364045
     },
     {
       "symbol": "UNI",
       "ticker": "KRW-UNI",
-      "rank": 31,
+      "rank": 29,
       "name": "Uniswap",
-      "price_usd": 4.25,
+      "price_usd": 4.48,
       "tier_icon": "🥇",
-      "total_volume": 187326027,
-      "market_cap": 2571292922
+      "total_volume": 292513047,
+      "market_cap": 2712197013
     },
     {
       "symbol": "UP2",
@@ -2364,22 +2354,22 @@
     {
       "symbol": "USD1",
       "ticker": "KRW-USD1",
-      "rank": 40,
+      "rank": 41,
       "name": "USD1",
-      "price_usd": 0.998768,
+      "price_usd": 0.999014,
       "tier_icon": "🥇",
-      "total_volume": 687213804,
-      "market_cap": 1982399220
+      "total_volume": 418045282,
+      "market_cap": 1982882448
     },
     {
       "symbol": "USDG",
       "ticker": "KRW-USDG",
-      "rank": 29,
+      "rank": 30,
       "name": "Global Dollar",
-      "price_usd": 0.999989,
+      "price_usd": 1.0,
       "tier_icon": "🥇",
-      "total_volume": 246661802,
-      "market_cap": 2587701647
+      "total_volume": 219212796,
+      "market_cap": 2585172152
     },
     {
       "symbol": "VANA",
@@ -2394,22 +2384,22 @@
     {
       "symbol": "VET",
       "ticker": "KRW-VET",
-      "rank": 112,
+      "rank": 106,
       "name": "VeChain",
-      "price_usd": 0.00400729,
+      "price_usd": 0.00440824,
       "tier_icon": "🥉",
-      "total_volume": 4127391,
-      "market_cap": 344567310
+      "total_volume": 9179332,
+      "market_cap": 379047025
     },
     {
       "symbol": "VIRTUAL",
       "ticker": "KRW-VIRTUAL",
-      "rank": 149,
+      "rank": 142,
       "name": "Virtuals Protocol",
-      "price_usd": 0.293334,
+      "price_usd": 0.315272,
       "tier_icon": "🥉",
-      "total_volume": 15594222,
-      "market_cap": 193126935
+      "total_volume": 58793145,
+      "market_cap": 207579150
     },
     {
       "symbol": "VTHO",
@@ -2426,10 +2416,10 @@
       "ticker": "KRW-VVV",
       "rank": 54,
       "name": "Venice Token",
-      "price_usd": 27.44,
+      "price_usd": 28.48,
       "tier_icon": "🥈",
-      "total_volume": 44921228,
-      "market_cap": 1361773821
+      "total_volume": 32421044,
+      "market_cap": 1413636961
     },
     {
       "symbol": "W",
@@ -2484,92 +2474,92 @@
     {
       "symbol": "WIF",
       "ticker": "KRW-WIF",
-      "rank": 207,
+      "rank": 203,
       "name": "dogwifhat",
-      "price_usd": 0.1158,
+      "price_usd": 0.118709,
       "tier_icon": "·",
-      "total_volume": 36299173,
-      "market_cap": 115675666
+      "total_volume": 32784167,
+      "market_cap": 118583463
     },
     {
       "symbol": "WLD",
       "ticker": "KRW-WLD",
-      "rank": 69,
+      "rank": 68,
       "name": "Worldcoin",
-      "price_usd": 0.232465,
+      "price_usd": 0.259813,
       "tier_icon": "🥈",
-      "total_volume": 160761686,
-      "market_cap": 891790767
+      "total_volume": 239280888,
+      "market_cap": 996928483
     },
     {
       "symbol": "XAUT",
       "ticker": "KRW-XAUT",
       "rank": 27,
       "name": "Tether Gold",
-      "price_usd": 3637.09,
+      "price_usd": 3640.75,
       "tier_icon": "🥇",
-      "total_volume": 116677602,
-      "market_cap": 2942386304
+      "total_volume": 43054781,
+      "market_cap": 2945170241
     },
     {
       "symbol": "XCN",
       "ticker": "KRW-XCN",
-      "rank": 225,
+      "rank": 223,
       "name": "Onyxcoin",
-      "price_usd": 0.00255971,
+      "price_usd": 0.00258021,
       "tier_icon": "·",
-      "total_volume": 2703098,
-      "market_cap": 101319996
+      "total_volume": 3108968,
+      "market_cap": 102131897
     },
     {
       "symbol": "XEC",
       "ticker": "KRW-XEC",
       "rank": 244,
       "name": "eCash",
-      "price_usd": 4.49e-06,
+      "price_usd": 4.55e-06,
       "tier_icon": "·",
-      "total_volume": 2762379,
-      "market_cap": 90302680
+      "total_volume": 2658042,
+      "market_cap": 91613981
     },
     {
       "symbol": "XLM",
       "ticker": "KRW-XLM",
-      "rank": 21,
+      "rank": 20,
       "name": "Stellar",
-      "price_usd": 0.117058,
+      "price_usd": 0.11868,
       "tier_icon": "🥇",
-      "total_volume": 120370452,
-      "market_cap": 4172437859
+      "total_volume": 99291575,
+      "market_cap": 4233263408
     },
     {
       "symbol": "XPL",
       "ticker": "KRW-XPL",
-      "rank": 194,
+      "rank": 191,
       "name": "Plasma",
-      "price_usd": 0.02499092,
+      "price_usd": 0.0256047,
       "tier_icon": "🥉",
-      "total_volume": 36390729,
-      "market_cap": 124676905
+      "total_volume": 29710300,
+      "market_cap": 127737530
     },
     {
       "symbol": "XRP",
       "ticker": "KRW-XRP",
       "rank": 6,
       "name": "XRP",
-      "price_usd": 0.769429,
+      "price_usd": 0.789899,
       "tier_icon": "💎",
-      "total_volume": 1606571228,
-      "market_cap": 49048495355
+      "total_volume": 1337995041,
+      "market_cap": 50359474548
     },
     {
       "symbol": "XTZ",
       "ticker": "KRW-XTZ",
-      "rank": 142,
+      "rank": 141,
       "name": "Tezos",
-      "price_usd": 0.185347,
+      "price_usd": 0.188953,
       "tier_icon": "🥉",
-      "total_volume": 4260000,
-      "market_cap": 204671834
+      "total_volume": 5558658,
+      "market_cap": 208669049
     },
     {
       "symbol": "YGG",
@@ -2604,12 +2594,12 @@
     {
       "symbol": "ZK",
       "ticker": "KRW-ZK",
-      "rank": 296,
+      "rank": 299,
       "name": "ZKsync",
-      "price_usd": 0.00619532,
+      "price_usd": 0.00619428,
       "tier_icon": "·",
-      "total_volume": 4016470,
-      "market_cap": 70352281
+      "total_volume": 3300208,
+      "market_cap": 70344850
     },
     {
       "symbol": "ZKC",
@@ -2644,12 +2634,12 @@
     {
       "symbol": "ZRO",
       "ticker": "KRW-ZRO",
-      "rank": 100,
+      "rank": 99,
       "name": "LayerZero",
-      "price_usd": 0.674984,
+      "price_usd": 0.713593,
       "tier_icon": "🥈",
-      "total_volume": 25257326,
-      "market_cap": 442395281
+      "total_volume": 34067651,
+      "market_cap": 467674601
     },
     {
       "symbol": "ZRX",
