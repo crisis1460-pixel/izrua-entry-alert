@@ -10,6 +10,12 @@ on:
   push:
     branches: ["preview/**"]
   workflow_dispatch:
+    inputs:
+      what:
+        description: "alert = 터치 알림 예시 / upgrade = 2027-01-01 고도화 새 메시지 예시"
+        type: choice
+        options: [alert, upgrade]
+        default: alert
 
 permissions:
   contents: read
@@ -30,4 +36,10 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python scripts/send_alert_preview.py --send
+          WHAT: ${{ inputs.what || 'alert' }}
+        run: |
+          if [ "$WHAT" = "upgrade" ]; then
+            python scripts/send_upgrade_preview.py --send
+          else
+            python scripts/send_alert_preview.py --send
+          fi

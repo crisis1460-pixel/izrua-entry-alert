@@ -16,6 +16,11 @@ import logging
 logging.basicConfig(level=logging.CRITICAL)
 
 from config import settings
+# 2027-01-01 고도화 스위치 — 이 파일의 기존 검증은 종전 동작이 전제다(새 동작은 test_upgrade.py).
+# touch_extra_record·brief_movers 는 외부 조회라 테스트에서는 반드시 끈다.
+settings.SETTINGS.update(tp_reply_enabled=False, stall_reply_enabled=False,
+                         second_entry_enabled=False, touch_extra_record_enabled=False,
+                         cluster_band_dynamic=False, brief_movers_enabled=False)
 from monitor import binance, market_sentiment, options, upbit
 from monitor import macro as macro_mod
 from notify import morning_brief, telegram

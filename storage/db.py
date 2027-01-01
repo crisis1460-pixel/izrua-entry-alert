@@ -12,6 +12,7 @@ KRW 환산은 가격체크 시점의 실시간 USDT/KRW 로 그때그때 계산�
 
 import hashlib
 import json
+import os
 import logging
 import sqlite3
 import time
@@ -229,6 +230,14 @@ CREATE TABLE IF NOT EXISTS news_digest_queue (
 CREATE INDEX IF NOT EXISTS idx_news_queue_day
     ON news_digest_queue(day_kst, consumed);
 
+-- 터치 알림에 붙인 무음 답글 기록 (2027-01-01) — 메시지당 종류별 1회만 보내기 위한 장부.
+CREATE TABLE IF NOT EXISTS followup_log (
+    message_id INTEGER NOT NULL,
+    kind       TEXT NOT NULL,      -- tp1·tp2… | stall | entry2
+    sent_at    REAL NOT NULL,
+    PRIMARY KEY (message_id, kind)
+);
+
 CREATE TABLE IF NOT EXISTS alert_feedback (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ref TEXT NOT NULL,            -- callback_data 의 레벨 id 참조
@@ -261,7 +270,12 @@ def connect(db_path: str) -> sqlite3.Connection:
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path)
     conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA busy_timeout=5000")
+    # 수집 중 감시(2027-01-01): 수집과 가격체크가 동시에 돌 때만 환경변수로 대기를 늘린다.
+    try:
+        _busy = max(1000, int(os.getenv("IZRUA_DB_BUSY_MS") or 5000))
+    except ValueError:
+        _busy = 5000
+    conn.execute(f"PRAGMA busy_timeout={_busy}")
     conn.row_factory = sqlite3.Row
     try:
         yield conn
@@ -511,6 +525,13 @@ _EXTRA_COLUMNS = {
     # 으로 🏆/🔥/👌/💔 를 붙인다 — 새 알림 0건. NULL 이면 (a) 억제 터치 (b) 발송
     # 실패 (c) 이 기능 배포 이전의 과거 레벨 → 반응 없이 조용히 건너뜀.
     "touch_message_id": "INTEGER",
+    # 분할 진입 글의 2차 진입가 (2027-01-01). 2 = "나머지 N%는 여기서" 의 두 번째 진입가.
+    # NULL = 보통 레벨. 같은 글의 1차 레벨과는 post_url 로 이어진다.
+    "entry_seq": "INTEGER",
+    # 터치 알림 순간의 참고 값 (2027-01-01, 기록 전용 — 알림·등급에 아직 쓰지 않는다).
+    "touch_bithumb_gap_pct": "REAL",     # (업비트−빗썸)/빗썸 ×100
+    "touch_liq_long_1h": "INTEGER",      # 최근 1시간 롱 강제청산 체결 건수(OKX)
+    "touch_liq_short_1h": "INTEGER",
     # 그 메시지에 **이미 달아 둔** 반응의 결과 키("hit"|"tp_partial"|
     # "timeboxed_win"|"fail"). 봇은 메시지당 반응 1개라 새 반응이 이전 것을
     # 교체하므로, 더 좋은 결과가 나쁜 결과에 덮이지 않게 우선순위 비교에 쓴다.
@@ -1036,6 +1057,75 @@ def get_touch_message_id(conn, level_id: int) -> Optional[int]:
         return None
     mid = int(row["touch_message_id"])
     return mid if mid > 0 else None
+
+
+def record_touch_extra(conn, level_ids, bithumb_gap_pct, liq: Optional[dict]) -> None:
+    """터치 알림 순간의 참고 값 기록(없는 값은 NULL 로 둔다)."""
+    ids = [int(i) for i in (level_ids or [])]
+    if not ids or (bithumb_gap_pct is None and not liq):
+        return
+    ph = ",".join("?" * len(ids))
+    conn.execute(
+        f"UPDATE levels SET touch_bithumb_gap_pct=?, touch_liq_long_1h=?, touch_liq_short_1h=? "
+        f"WHERE id IN ({ph})",
+        [bithumb_gap_pct, (liq or {}).get("long"), (liq or {}).get("short")] + ids)
+
+
+def followup_claim(conn, message_id: int, kind: str, now: Optional[float] = None) -> bool:
+    """이 메시지에 이 종류의 답글을 보낼 차례를 잡는다. 이미 잡혔으면 False.
+    발송 전에 잡아 커밋하므로 회차가 겹쳐도 같은 답글이 두 번 나가지 않는다."""
+    cur = conn.execute(
+        "INSERT OR IGNORE INTO followup_log (message_id, kind, sent_at) VALUES (?,?,?)",
+        (int(message_id), kind, now if now is not None else time.time()))
+    return cur.rowcount == 1
+
+
+def followup_release(conn, message_id: int, kind: str) -> None:
+    """발송 실패 시 잡았던 차례를 돌려놓는다(다음 회차 재시도)."""
+    conn.execute("DELETE FROM followup_log WHERE message_id=? AND kind=?",
+                 (int(message_id), kind))
+
+
+def get_parent_touch_message_id(conn, level_ids) -> Optional[int]:
+    """2차 진입가 레벨들의 '같은 글 1차 레벨'이 보낸 터치 본알림 message_id (2027-01-01).
+    넘어온 레벨이 전부 2차(entry_seq=2)이고 1차 알림이 실제로 나갔을 때만 값을 준다."""
+    ids = [int(i) for i in (level_ids or [])]
+    if not ids:
+        return None
+    ph = ",".join("?" * len(ids))
+    rows = conn.execute(
+        f"SELECT entry_seq, post_url, coin_symbol FROM levels WHERE id IN ({ph})", ids).fetchall()
+    if not rows or any((r["entry_seq"] or 0) != 2 or not r["post_url"] for r in rows):
+        return None
+    for r in rows:
+        p = conn.execute(
+            "SELECT touch_message_id FROM levels WHERE post_url=? AND coin_symbol=? "
+            "AND COALESCE(entry_seq, 0) != 2 AND touch_message_id IS NOT NULL "
+            "ORDER BY id LIMIT 1", (r["post_url"], r["coin_symbol"])).fetchone()
+        if p and int(p["touch_message_id"]) > 0:
+            return int(p["touch_message_id"])
+    return None
+
+
+def cancel_levels_by_author(conn, coin_symbol: str, author: str, before_ts: float,
+                            since_ts: float = 0.0, now: Optional[float] = None) -> tuple:
+    """작성자가 올린 조기 종료·취소 글 처리 (2027-01-01). 반환 (만료 건수, [message_id]).
+
+    그 작성자·코인의 글 중 취소 글보다 **먼저 게시된** 것만 대상이다(게시 시각 =
+    수집 시각 − 수집 당시 글 나이). 대기 레벨은 expired_reason='author_cancelled' 로
+    만료하고, 이미 알림이 나가 판정 중인 레벨은 건드리지 않고 그 알림의 message_id 만
+    돌려준다(답글용). 취소 뒤에 새로 올린 신호는 대상이 아니다."""
+    now = now if now is not None else time.time()
+    posted = "(collected_at - COALESCE(post_age_minutes, 0) * 60.0)"
+    cond = (f"coin_symbol=? AND author=? AND {posted} < ? AND {posted} >= ?")
+    args = (coin_symbol, author, before_ts, since_ts)
+    mids = [int(r[0]) for r in conn.execute(
+        f"SELECT DISTINCT touch_message_id FROM levels WHERE {cond} AND status='touched' "
+        f"AND outcome IS NULL AND touch_message_id IS NOT NULL", args).fetchall() if r[0]]
+    cur = conn.execute(
+        f"UPDATE levels SET status='expired', expired_at=?, expired_reason='author_cancelled' "
+        f"WHERE {cond} AND status IN ('watching','previewed')", (now,) + args)
+    return cur.rowcount, mids
 
 
 def get_touch_reactions(conn, message_id: int) -> list:
@@ -2355,7 +2445,8 @@ def record_supply_1h(conn, level_id: int, supply_str: str) -> None:
     )
 
 
-def expire_old(conn, max_age_sec: float, now: Optional[float] = None) -> int:
+def expire_old(conn, max_age_sec: float, now: Optional[float] = None,
+               long_age_sec: float = 0.0, long_min_tf_hours: float = 0.0) -> int:
     """수집 후 max_age_sec 지난 미터치 레벨을 expired 처리. 반환: 만료 건수.
 
     ⚠️ 기준은 '수집 시각'이다 — 게시 시각으로 바꾸지 말 것 (2026-07-27 실측 검증).
@@ -2372,11 +2463,21 @@ def expire_old(conn, max_age_sec: float, now: Optional[float] = None) -> int:
     게시 후 14일이다 — 실측 최장 터치가 10.5일이라 충분히 여유롭다."""
     now = now if now is not None else time.time()
     cutoff = now - max_age_sec
-    cur = conn.execute(
-        "UPDATE levels SET status='expired', expired_at=? "
-        "WHERE status IN ('watching','previewed') AND collected_at < ?",
-        (now, cutoff),
-    )
+    # 2027-01-01: 글의 봉 단위가 long_min_tf_hours 이상(일봉·주봉)이면 long_age_sec 까지
+    # 감시한다. 두 값이 0 이거나 봉 단위를 모르는 글은 종전(max_age_sec) 그대로.
+    if long_age_sec and long_age_sec > max_age_sec and long_min_tf_hours:
+        cur = conn.execute(
+            "UPDATE levels SET status='expired', expired_at=? "
+            "WHERE status IN ('watching','previewed') AND collected_at < ? "
+            "AND (COALESCE(timeframe_hours, 0) < ? OR collected_at < ?)",
+            (now, cutoff, long_min_tf_hours, now - long_age_sec),
+        )
+    else:
+        cur = conn.execute(
+            "UPDATE levels SET status='expired', expired_at=? "
+            "WHERE status IN ('watching','previewed') AND collected_at < ?",
+            (now, cutoff),
+        )
     # 섀도 터치(재알림 방지용 전이만, 판정·통계 제외)도 수명이 다하면 만료 —
     # 안 하면 영구 잔류하며 stats() 의 touched 집계를 오염 (2026-07-26 감사 minor8).
     # expired_reason='shadow_touch' 를 기록해 untouched_expired(진짜 미터치)와 구분한다.

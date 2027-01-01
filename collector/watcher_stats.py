@@ -213,3 +213,43 @@ def load_watcher_data(timeout: float = 15.0) -> dict:
 def load_author_stats(timeout: float = 15.0) -> dict:
     """하위 호환 — 기존 호출부용."""
     return load_watcher_data(timeout).get("authors", {})
+
+
+# ── 수신 실패 기록 (2027-01-01) ──────────────────────────────────────────────
+# 아티팩트를 못 받으면 위 함수들은 조용히 빈 dict 로 진행한다(알림엔 '기록없음').
+# 며칠째 비어 있어도 아무도 모르는 구멍이라, 수집 회차가 결과를 meta 에 남긴다.
+# 내부 정보이므로 텔레그램 발송은 없다 — 로그와 GitHub Actions 경고 줄만.
+META_FAIL_STREAK = "watcher_stats_fail_streak"
+META_LAST_OK_AT = "watcher_stats_last_ok_at"
+
+
+def record_fetch_health(conn, authors: dict, now: float | None = None) -> dict:
+    """작성자 통계 수신 결과를 meta 에 기록한다. 반환 {status, streak, alerted}.
+
+    status: 'disabled'(토큰 미설정 — 조회를 시도하지 않은 것이라 실패로 세지 않고
+            meta 도 건드리지 않는다) | 'ok'(연속 실패 0 으로, 마지막 성공 시각 갱신)
+            | 'fail'(연속 실패 +1).
+    연속 실패가 watcher_stats_fail_alert_streak 에 **도달한 회차에 한 번만** 경고한다
+    (그 뒤 회차는 횟수만 늘린다 — 복구되면 0 으로 돌아가 다음 장애에 다시 경고)."""
+    from storage import db
+    if not settings.secret("WATCHER_GITHUB_TOKEN"):
+        return {"status": "disabled", "streak": 0, "alerted": False}
+    now = time.time() if now is None else now
+    if authors:
+        db.set_meta(conn, META_FAIL_STREAK, "0")
+        db.set_meta(conn, META_LAST_OK_AT, str(now))
+        return {"status": "ok", "streak": 0, "alerted": False}
+    try:
+        streak = int(float(db.get_meta(conn, META_FAIL_STREAK) or 0)) + 1
+    except (TypeError, ValueError):
+        streak = 1
+    db.set_meta(conn, META_FAIL_STREAK, str(streak))
+    alerted = streak == int(settings.get("watcher_stats_fail_alert_streak"))
+    if alerted:
+        last_ok = db.meta_float(conn, META_LAST_OK_AT)
+        since = (f"마지막 성공 {(now - last_ok) / 3600:.0f}시간 전" if last_ok
+                 else "성공 기록 없음")
+        msg = f"작성자 통계(워쳐 아티팩트) {streak}회 연속 수신 실패 - {since}"
+        logger.warning("[watcher] %s", msg)
+        print(f"::warning::{msg}")
+    return {"status": "fail", "streak": streak, "alerted": alerted}

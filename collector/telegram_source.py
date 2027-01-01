@@ -491,6 +491,42 @@ def normalize_signal_text(text: str) -> str:
     return _RANGE_K.sub(r"\1k\2", out)     # 라벨 번호("Entry 1 - 46.8k")가 정리된 뒤에 돈다
 
 
+# 분할 진입 "BUY FROM 1040 Only 30% and From 998 Remaining 70%" 의 두 번째 진입가.
+_SECOND_ENTRY = re.compile(
+    r"\bfrom[ \t]+\$?[\d.,]+[ \t]*(?:only[ \t]+)?\d{1,3}[ \t]*%[ \t]*(?:and|&|,)[ \t]*"
+    r"(?:from[ \t]+)?\$?(\d[\d,]*(?:\.\d+)?)[ \t]*(?:remaining|rest|the rest)\b", re.I)
+
+
+def second_entry(text: str) -> Optional[float]:
+    """분할 진입 글의 2차 진입가(없으면 None). 값 검증은 호출부가 한다(1차보다 낮고 손절보다 높음)."""
+    m = _SECOND_ENTRY.search(text or "")
+    if not m:
+        return None
+    try:
+        v = float(m.group(1).replace(",", ""))
+    except ValueError:
+        return None
+    return v if v > 0 else None
+
+
+# 작성자가 자기 신호를 거둬들이는 글: "we're closing the $ADA setup early", "signal cancelled".
+_CANCEL = re.compile(
+    r"\bclos(?:e|ed|ing)[ \t]+(?:the[ \t]+|our[ \t]+|this[ \t]+)?(?:[#$]?[A-Za-z0-9]{1,10}[ \t]+)?"
+    r"(?:setup|trade|signal|position)\b(?![ \t]+in[ \t]+profit)"
+    r"|\b(?:setup|trade|signal|order|entry)[ \t]+(?:is[ \t]+|has[ \t]+been[ \t]+)?(?:cancel?led|invalidated|void)\b"
+    r"|\bcancel(?:l?ing|l?ed)?[ \t]+(?:the[ \t]+|this[ \t]+|our[ \t]+)?(?:[#$]?[A-Za-z0-9]{1,10}[ \t]+)?"
+    r"(?:setup|trade|signal|order|entry)\b", re.I)
+
+
+def looks_like_cancel(text: str) -> bool:
+    """작성자가 신호를 조기 종료·취소한다는 글인가. 목표 달성 후기("closed in profit")는 아니다."""
+    if not text or _ENTRY_LABEL.search(text):
+        return False          # 진입가가 적힌 글은 새 신호다
+    if re.search(r"(?i)\b(?:profit|target|tp\d?)[ \t]+(?:hit|reached|done|smashed)|✅", text):
+        return False
+    return bool(_CANCEL.search(text))
+
+
 def looks_like_result(text: str) -> bool:
     """지난 거래 결과·후기 글인가(첫 줄의 결과 어휘, 또는 본문의 후기 문형)."""
     if not text:

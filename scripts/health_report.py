@@ -26,6 +26,7 @@ import argparse
 import json
 import os
 import sqlite3
+import statistics
 import sys
 import time
 import urllib.request
@@ -215,7 +216,74 @@ def collect(conn, now: float) -> dict:
     m["fills"] = fills
 
     m["invariants"] = [(name, _one(conn, sql)) for name, sql in INVARIANTS]
+    m["sources"] = source_adoption(conn, wins[:2])
+    m["touch_delay"] = touch_alert_delay(conn, *wins[0])
     return m
+
+
+# ── 수집처별 채택 · 터치→알림 지연 (2027-01-01) ─────────────────────────────
+# 발송된 터치 알림 = alerts_log.kind='touch' AND sent=1. level_ids 는 콤마 CSV
+# (db.record_alert — 클러스터 알림이면 멤버 전부)라 경계 포함 instr 로 잇는다(_A_JOIN 과 같은 식).
+_SENT_TOUCH = ("EXISTS (SELECT 1 FROM alerts_log a WHERE a.kind = 'touch' "
+               "AND COALESCE(a.sent, 1) = 1 "
+               "AND instr(',' || a.level_ids || ',', ',' || l.id || ',') > 0)")
+
+
+def source_adoption(conn, wins) -> list:
+    """수집 창(collected_at)별 코호트: 수집 건수 / 그중 실터치 / 그중 터치 알림 발송.
+    반환 [{label, n:[이번,지난], touched:[..], sent:[..]}] — 수집처(levels.source)별 한 줄,
+    텔레그램은 채널(author)별로도 한 줄씩. 최근 수집분은 아직 터치 전일 수 있다(코호트 지표)."""
+    rows = {}
+    for k, (lo, hi) in enumerate(wins):
+        q = ("SELECT COALESCE(l.source, 'tradingview') AS src, l.author AS author, "
+             "COUNT(*) AS n, SUM(l.touched_at IS NOT NULL) AS touched, "
+             f"SUM(l.touched_at IS NOT NULL AND {_SENT_TOUCH}) AS sent "
+             "FROM levels l WHERE l.collected_at >= ? AND l.collected_at < ? "
+             "GROUP BY src, l.author")
+        for r in conn.execute(q, (lo, hi)):
+            keys = [(r["src"], None)]
+            if r["src"] == "telegram":
+                keys.append((r["src"], r["author"] or "(채널 미상)"))
+            for key in keys:
+                d = rows.setdefault(key, {"n": [0] * len(wins), "touched": [0] * len(wins),
+                                          "sent": [0] * len(wins)})
+                d["n"][k] += r["n"] or 0
+                d["touched"][k] += r["touched"] or 0
+                d["sent"][k] += r["sent"] or 0
+    out = []
+    # 수집처 합계 줄 다음에 그 수집처의 채널 줄(이번 주 수집 많은 순)
+    for key in sorted(rows, key=lambda x: (x[0], x[1] is not None, -rows[x]["n"][0], x[1] or "")):
+        src, author = key
+        label = f"`{src}`" if author is None else f"└ {src} · {author}"
+        out.append(dict(rows[key], label=label, source=src, author=author))
+    return out
+
+
+def _percentile(sorted_vals, q: float):
+    """최근접 순위(nearest-rank) 백분위 — 표본이 작아도 실제 관측값을 돌려준다."""
+    if not sorted_vals:
+        return None
+    k = max(1, -(-len(sorted_vals) * q // 100))   # ceil(n*q/100)
+    return sorted_vals[int(k) - 1]
+
+
+def touch_alert_delay(conn, lo: float, hi: float) -> dict:
+    """[lo, hi) 에 발송된 터치 알림의 (발송 시각 − 터치 시각) 분포(분).
+    터치 시각 = 알림에 실린 레벨들의 touched_at 중 가장 이른 값(섀도 멤버는 NULL 이라 제외).
+    touched_at 은 '터치 캔들 종료 시각'이라 발송보다 미래일 수 있다 → 음수는 0 으로."""
+    delays = []
+    for r in conn.execute(
+            "SELECT a.sent_at AS sent_at, MIN(l.touched_at) AS t FROM alerts_log a "
+            "JOIN levels l ON instr(',' || a.level_ids || ',', ',' || l.id || ',') > 0 "
+            "WHERE a.kind = 'touch' AND COALESCE(a.sent, 1) = 1 "
+            "AND a.sent_at >= ? AND a.sent_at < ? AND l.touched_at IS NOT NULL "
+            "GROUP BY a.id", (lo, hi)):
+        delays.append(max(0.0, (r["sent_at"] - r["t"]) / 60.0))
+    delays.sort()
+    return {"n": len(delays),
+            "median": statistics.median(delays) if delays else None,
+            "p90": _percentile(delays, 90),
+            "max": delays[-1] if delays else None}
 
 
 # ── CI 상태 (선택) ──────────────────────────────────────────────────────────
@@ -320,7 +388,28 @@ def render(m: dict, ci=None) -> str:
     for name, c in inv:
         out.append(f"| {name} | {c} | {'⚠️' if c > T['invariant_violation_max'] else '✅'} |")
 
+    out += ["", "### 수집처별 채택 (수집 창 기준 코호트)", "",
+            "| 수집처 | 수집 (이번/지난) | 그중 터치 | 그중 터치알림 발송 | 발송/수집 |",
+            "|---|---|---|---|---|"]
+    srcs = m.get("sources") or []
+    if not srcs:
+        out.append("| (수집 없음) | 0 / 0 | 0 / 0 | 0 / 0 | – |")
+    for s in srcs:
+        n, t, a = s["n"], s["touched"], s["sent"]
+        rate = " / ".join(_pct(100.0 * a[k] / n[k] if n[k] else None) for k in (0, 1))
+        out.append(f"| {s['label']} | {n[0]} / {n[1]} | {t[0]} / {t[1]} | {a[0]} / {a[1]} | {rate} |")
+
+    dl = m.get("touch_delay") or {"n": 0}
+    _min = lambda v: "–" if v is None else f"{v:.1f}분"  # noqa: E731
+    out += ["", "### 터치→알림 지연 (최근 7일 발송분)", "",
+            "| 표본 | 중앙값 | p90 | 최대 |", "|---|---|---|---|",
+            f"| {dl['n']}건 | {_min(dl.get('median'))} | {_min(dl.get('p90'))} | {_min(dl.get('max'))} |"]
+
     out += ["", "### 메모",
+            "- 수집처별 채택: 해당 주에 **수집된** 레벨을 따라간 값이라 최근 수집분은 아직 "
+            "터치 전일 수 있다. 텔레그램은 채널(author)별 줄을 함께 적는다.",
+            "- 터치→알림 지연: 발송 시각 − touched_at(터치 캔들 종료 시각). 캔들이 끝나기 전에 "
+            "발송되면 음수라 0 으로 센다.",
             "- 5번(방향 기본값): 추출기(collector/extractor.parse_setup)가 방향을 어느 경로"
             "(작성자 태그 / 본문 힌트 / TP 기하 / 기본 long)로 정했는지 반환·저장하지 않는다. "
             "측정하려면 parse_setup 반환에 `direction_source` 를 추가하고 run_collect 가 "

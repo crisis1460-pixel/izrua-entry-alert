@@ -1833,10 +1833,51 @@ def render_outcome_chain_alert(mismatch: dict) -> str:
 # 이건 2분 주기 회차(가격체크) 자체가 멈춘 것을 본다.
 
 
+def _reply_box(head: str, body: list, post_url: str = None) -> str:
+    """터치 알림에 붙는 무음 답글 공통 틀 (2027-01-01) — 구분선·머리줄·본문·출처."""
+    lines = [_SEP, head] + [f"    {b}" for b in body if b] + [_SEP]
+    if post_url:
+        lines.append(_source_line([post_url]))
+    return _finalize(lines)
+
+
+def _elapsed_ko(sec: float) -> str:
+    d, h = int(sec // 86400), int(sec % 86400 // 3600)
+    return f"{d}일 {h}시간" if d and h else f"{d}일" if d else f"{max(h, 1)}시간"
+
+
+def render_stall_reply(coin: str, elapsed_sec: float, current_krw: float,
+                       entry_krw: float, post_url: str = None) -> str:
+    """판정 기간의 절반이 지나도록 1차 목표에 못 닿은 건의 무음 답글(1회)."""
+    body = [f"터치 후 {_elapsed_ko(elapsed_sec)} 경과"]
+    if current_krw and entry_krw and entry_krw > 0:
+        pct = (current_krw - entry_krw) / entry_krw * 100
+        body.append(f"현재가:  {_fmt_krw(current_krw)}원")
+        body.append(f"진입가 대비 {pct:+.1f}%")
+    body.append("1차 목표 아직 미도달")
+    return _reply_box(f"⏳ <b>[횡보]</b> <b>{html.escape(coin)}</b>", body, post_url)
+
+
+def render_second_entry_reply(coin: str, entry2_krw: float, current_krw: float = None,
+                              post_url: str = None) -> str:
+    """분할 진입 글의 2차 진입가 도달 무음 답글."""
+    body = [f"2차 진입:  {_fmt_krw(entry2_krw)}원"]
+    if current_krw:
+        body.append(f"현재가:  {_fmt_krw(current_krw)}원")
+    return _reply_box(f"📍 <b>[2차 진입가 도달]</b> <b>{html.escape(coin)}</b>", body, post_url)
+
+
+def render_cancel_reply(coin: str, author: str = None, post_url: str = None) -> str:
+    """작성자가 셋업을 조기 종료·취소했을 때의 무음 답글."""
+    return _reply_box(f"✋ <b>[작성자 조기 종료]</b> <b>{html.escape(coin)}</b>",
+                      ["채널이 이 셋업을 닫았습니다"], post_url)
+
+
 def render_tp_partial_alert(coin: str, tp_n: int, tp_total: int,
                             tp_krw: float, entry_krw: float,
                             post_url: str = None,
-                            next_tp_krw: float = None) -> str:
+                            next_tp_krw: float = None,
+                            breakeven: bool = False) -> str:
     """다단계 TP 중간·최종 도달 알림.
 
     tp_n: 방금 도달한 TP 번호(1-indexed). tp_total: 전체 TP 수.
@@ -1853,8 +1894,17 @@ def render_tp_partial_alert(coin: str, tp_n: int, tp_total: int,
     lines = [
         _SEP,
         f"✅ <b>[TP{tp_n} 적중]</b> <b>{html.escape(coin)}</b>  {step_label}",
-        price_line,
     ]
+    # 32칸을 넘으면 등락률을 다음 줄로 (2027-01-01 — 답글로 다시 켜면서 줄넘김 방지)
+    if _line_width(price_line) > _MAX_LINE_COLS and entry_krw and entry_krw > 0:
+        lines.append(f"    달성가:  {_fmt_krw(tp_krw)}원")
+        lines.append(f"    진입가 대비 {pct:+.1f}%")
+    else:
+        lines.append(price_line)
+    _hdr = lines[1]
+    if _line_width(_hdr) > _MAX_LINE_COLS:
+        lines[1] = f"✅ <b>[TP{tp_n} 적중]</b> <b>{html.escape(coin)}</b>"
+        lines.insert(2, f"    {step_label}")
     if not is_last:
         if next_tp_krw is not None:
             _n = _fmt_krw(next_tp_krw)
@@ -1868,11 +1918,17 @@ def render_tp_partial_alert(coin: str, tp_n: int, tp_total: int,
             # 두 번째 줄은 같은 4스페이스 들여쓰기로 정렬(사용자 요청).
             if sum(_display_width(c) for c in _single) > _MAX_LINE_COLS:
                 lines.append("    다음 목표:")
+                # 둘째 줄도 32칸을 넘으면 등락률을 뺀다 (2027-01-01 — 큰 가격대)
+                if _line_width(f"    {_tp_part}") > _MAX_LINE_COLS:
+                    _tp_part = f"TP{tp_n + 1}  {_n}원"
                 lines.append(f"    {_tp_part}")
             else:
                 lines.append(_single)
         else:
             lines.append(f"    다음 목표:  TP{tp_n + 1} 계속 모니터링 중")
+        # 1차 목표 뒤 기준선 안내 (2027-01-01) — 손절가는 쓰지 않고 진입가만 알려 준다.
+        if breakeven and tp_n == 1 and entry_krw and entry_krw > 0:
+            lines.append(f"    기준선:  진입가 {_fmt_krw(entry_krw)}원")
     lines.append(_SEP)
     if post_url:
         lines.append(_source_line([post_url]))

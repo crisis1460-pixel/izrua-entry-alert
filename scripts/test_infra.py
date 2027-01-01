@@ -62,6 +62,11 @@ from storage import db
 # 2026-09-27 CI 시한폭탄 수리: 무장 관용 기준시각을 테스트 전역에서 먼 미래로 고정
 # (운영 기본값 09-27 10:48 KST 는 "수집=지금−Nh" 픽스처를 실행 시각에 따라 신규/레거시로 뒤바꾼다).
 from config import settings as _cfg_arm  # noqa: E402
+# 2027-01-01 고도화 스위치 — 이 파일의 기존 검증은 종전 동작이 전제다(새 동작은 test_upgrade.py).
+# touch_extra_record·brief_movers 는 외부 조회라 테스트에서는 반드시 끈다.
+_cfg_arm.SETTINGS.update(tp_reply_enabled=False, stall_reply_enabled=False,
+                         second_entry_enabled=False, touch_extra_record_enabled=False,
+                         cluster_band_dynamic=False, brief_movers_enabled=False)
 _cfg_arm.SETTINGS["watch_arming_since_ts"] = 9e12
 # 이 파일의 알림 렌더 검증은 종전 양식(롤백 경로) 기준 — 새 양식은 test_alert_v4.py 가 맡는다.
 _cfg_arm.SETTINGS["alert_format_v4"] = False

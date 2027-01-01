@@ -271,5 +271,90 @@ check("G4 없는 DB → exit 2 (새 파일 생성 안 함)",
       hr.main(["--db", os.path.join(td, "none.db"), "--no-ci"]) == 2
       and not Path(td, "none.db").exists())
 
+# ── H. 수집처별 채택 (2027-01-01) ───────────────────────────────────────────
+p = fresh_db()
+with db.connect(p) as c:
+    T0 = NOW - 2 * DAY                       # 이번 주 수집
+    T1 = NOW - 9 * DAY                       # 지난 주 수집
+    # tradingview 이번 주: 수집 3 / 터치 2 / 발송 1 (source NULL 은 tradingview 로 센다)
+    tv1 = add_level(c, collected_at=T0, touched_at=T0 + 3600)
+    add_level(c, collected_at=T0, touched_at=T0 + 3600, source=None)
+    add_level(c, collected_at=T0, touched_at=None, status="watching", touch_price_krw=None)
+    add_alert(c, "touch", [tv1], T0 + 3700)
+    # telegram 이번 주: 채널 A 수집 2 / 터치 2 / 발송 2(클러스터 1건), 채널 B 수집 1 / 터치 1 / 발송 0(억제)
+    a1 = add_level(c, collected_at=T0, touched_at=T0 + 600, source="telegram", author="chanA")
+    a2 = add_level(c, collected_at=T0, touched_at=T0 + 600, source="telegram", author="chanA")
+    add_alert(c, "touch", [a1, a2], T0 + 700)
+    b1 = add_level(c, collected_at=T0, touched_at=T0 + 600, source="telegram", author="chanB")
+    add_alert(c, "touch", [b1], T0 + 700, sent=0)            # 기록만(sent=0) → 발송 아님
+    add_alert(c, "tp1", [b1], T0 + 800, sent=1)              # 터치 알림이 아님
+    # telegram 지난 주: 채널 A 수집 1 / 터치 0
+    add_level(c, collected_at=T1, touched_at=None, status="expired", touch_price_krw=None,
+              source="telegram", author="chanA")
+    # id 경계: 레벨 id 가 다른 id 의 접두(예: 1 과 11)여도 잘못 잇지 않는다
+    for _ in range(12):
+        last = add_level(c, collected_at=T1, touched_at=None, status="watching",
+                         touch_price_krw=None)
+m = run(p)
+src = {(s["source"], s["author"]): s for s in m["sources"]}
+check("H1 tradingview 이번 주 수집 3·터치 2·발송 1 (source NULL 포함)",
+      (src[("tradingview", None)]["n"][0], src[("tradingview", None)]["touched"][0],
+       src[("tradingview", None)]["sent"][0]) == (3, 2, 1))
+check("H2 telegram 합계 이번 주 3·3·2, 지난 주 1·0·0",
+      (src[("telegram", None)]["n"], src[("telegram", None)]["touched"],
+       src[("telegram", None)]["sent"]) == ([3, 1], [3, 0], [2, 0]))
+check("H3 telegram 채널별 줄 — chanA 2·2·2(클러스터 알림의 두 멤버), chanB 1·1·0(sent=0·tp1 제외)",
+      (src[("telegram", "chanA")]["n"][0], src[("telegram", "chanA")]["sent"][0]) == (2, 2)
+      and (src[("telegram", "chanB")]["n"][0], src[("telegram", "chanB")]["touched"][0],
+           src[("telegram", "chanB")]["sent"][0]) == (1, 1, 0))
+check("H4 tradingview 는 작성자별 줄을 만들지 않는다",
+      [k for k in src if k[0] == "tradingview"] == [("tradingview", None)])
+check("H5 id 접두 오결합 없음 — 지난 주 tradingview 12건 발송 0",
+      src[("tradingview", None)]["n"][1] == 12 and src[("tradingview", None)]["sent"][1] == 0)
+md = hr.render(m)
+check("H6 렌더: 수집처 표 + 채널 줄",
+      "### 수집처별 채택" in md and "| `telegram` | 3 / 1 | 3 / 0 | 2 / 0 | 67% / 0% |" in md
+      and "| └ telegram · chanA | 2 / 1 |" in md
+      and md.index("| `telegram` |") < md.index("└ telegram · chanA") < md.index("└ telegram · chanB"))
+
+# ── I. 터치→알림 지연 ───────────────────────────────────────────────────────
+p = fresh_db()
+with db.connect(p) as c:
+    T0 = NOW - 2 * DAY
+    for i, d_min in enumerate([1, 2, 3, 4, 5, 6, 7, 8, 9, 60]):       # 지연 10건(분)
+        x = add_level(c, touched_at=T0 + i)
+        add_alert(c, "touch", [x], T0 + i + d_min * 60)
+    y = add_level(c, touched_at=T0 + 300)                             # 캔들 종료 전 발송 → 0
+    add_alert(c, "touch", [y], T0 + 100)
+    # 클러스터: 가장 이른 실터치 기준(섀도 멤버 touched_at NULL 은 제외)
+    z1 = add_level(c, touched_at=T0)
+    z2 = add_level(c, touched_at=None, touch_price_krw=None)
+    add_alert(c, "touch", [z1, z2], T0 + 600)                         # 10분
+    # 제외 대상: 기록만(sent=0) · 창 밖(8일 전) · 터치 알림 아님
+    w = add_level(c, touched_at=T0)
+    add_alert(c, "touch", [w], T0 + 9000, sent=0)
+    add_alert(c, "tp1", [w], T0 + 9000)
+    v = add_level(c, touched_at=NOW - 9 * DAY)
+    add_alert(c, "touch", [v], NOW - 9 * DAY + 7200)
+m = run(p)
+dl = m["touch_delay"]
+# 표본 12건: 0,1,2,3,4,5,6,7,8,9,10,60 → 중앙값 5.5, p90 = ceil(12*0.9)=11번째 = 10, 최대 60
+check("I1 표본 12건(sent=0·창 밖·tp1 제외)", dl["n"] == 12)
+check("I2 중앙값 5.5분", abs(dl["median"] - 5.5) < 1e-9)
+check("I3 p90 10분(최근접 순위) · 최대 60분", abs(dl["p90"] - 10.0) < 1e-9 and abs(dl["max"] - 60.0) < 1e-9)
+md = hr.render(m)
+check("I4 렌더: 지연 표", "### 터치→알림 지연" in md and "| 12건 | 5.5분 | 10.0분 | 60.0분 |" in md)
+_ro = hr.open_ro(p)
+try:
+    _only_y = hr.touch_alert_delay(_ro, T0 + 90, T0 + 110)    # 이 창의 발송은 y(캔들 종료 전) 1건뿐
+finally:
+    _ro.close()
+check("I5 음수 지연은 0 으로", _only_y["n"] == 1 and _only_y["max"] == 0.0)
+p = fresh_db()
+m = run(p)
+md = hr.render(m)
+check("I6 빈 DB: 표본 0건·'–', 수집처 '(수집 없음)'",
+      m["touch_delay"]["n"] == 0 and "| 0건 | – | – | – |" in md and "(수집 없음)" in md)
+
 print(f"\n{'전부 통과' if ok else '실패 있음'} ({n_checks}건)")
 sys.exit(0 if ok else 1)

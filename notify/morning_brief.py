@@ -697,6 +697,70 @@ def _fetch_tickers(markets: list, timeout: float) -> dict:
     return out
 
 
+def _fetch_all_krw(timeout: float) -> list:
+    """업비트 원화 전 종목 시세 1콜 → [{"symbol", "chg"(비율), "value"(24h 거래대금)}].
+    실패는 빈 목록(줄 생략). 테스트는 이 함수를 바꿔 끼운다(네트워크 없음)."""
+    import requests
+    try:
+        r = requests.get("https://api.upbit.com/v1/ticker/all",
+                         params={"quote_currencies": "KRW"}, timeout=timeout)
+        r.raise_for_status()
+        out = []
+        for t in r.json():
+            m = str(t.get("market") or "")
+            if m.startswith("KRW-"):
+                out.append({"symbol": m[4:],
+                            "chg": float(t.get("signed_change_rate") or 0.0),
+                            "value": float(t.get("acc_trade_price_24h") or 0.0)})
+        return out
+    except Exception as e:  # noqa: BLE001 - 줄 생략으로 강등
+        logger.warning("[brief] 전 종목 시세 실패: %s", e)
+        return []
+
+
+def _pack_line(prefix: str, tokens: list, max_w: int = 32, indent: str = "    ") -> list:
+    """토큰을 ' · ' 로 이어 32칸 안에서 줄을 나눈다. 둘째 줄부터는 들여쓰기."""
+    rows, cur = [], prefix
+    for tok in tokens:
+        bare = cur in (prefix, indent)
+        cand = cur + ("" if bare else " · ") + tok
+        if _display_width(cand) > max_w and not bare:
+            rows.append(cur)
+            cur = indent + tok
+        else:
+            cur = cand
+    if cur.strip() and cur != prefix:
+        rows.append(cur)
+    return rows
+
+
+def _movers_lines(conn, now: float, timeout: float) -> list:
+    """💪 강세 코인(24시간 등락률 상위) · 🆕 업비트 신규 상장 (2027-01-01).
+    시세 사실만 보여 준다 — 매수 권유 문구를 붙이지 않는다."""
+    out = []
+    if settings.get("brief_movers_enabled"):
+        skip = set(settings.get("brief_movers_exclude") or [])
+        floor = float(settings.get("brief_movers_min_value_krw") or 0)
+        rows = [t for t in _fetch_all_krw(timeout)
+                if t["symbol"] not in skip and t["value"] >= floor and t["chg"] > 0]
+        rows.sort(key=lambda t: -t["chg"])
+        top = rows[: int(settings.get("brief_movers_top_n") or 5)]
+        if top:
+            out.extend(_pack_line("💪 강세 ", [
+                f"{html.escape(t['symbol'])} {t['chg'] * 100:+.0f}%" for t in top]))
+    try:
+        from monitor import announcements
+        raw = json.loads(db.get_meta(conn, announcements.NEW_LISTING_META) or "[]")
+        hrs = float(settings.get("brief_new_listing_hours") or 36)
+        fresh = [html.escape(str(x["symbol"])) for x in raw if isinstance(x, dict)
+                 and x.get("symbol") and now - float(x.get("at") or 0) < hrs * 3600]
+        if fresh:
+            out.extend(_pack_line("🆕 업비트 신규 상장 ", list(dict.fromkeys(fresh))))
+    except Exception as e:  # noqa: BLE001
+        logger.warning("[brief] 신규 상장 줄 실패: %s", e)
+    return out
+
+
 def _price_ctx(symbols: list, timeout: float, kimchi=None) -> dict:
     """{sym: {"chg24": %, "cur_usd": 추정 USD 가}} — 뉴스 항목 ④ 가격 맥락줄 재료.
 
@@ -1473,6 +1537,11 @@ def _assemble(conn, now: float, timeout: float, consumed_ids: list) -> tuple:
             tail.append(f"⏳ 대기 레벨 {row['n']}개 ({row['c']}개 코인)")
     except Exception as e:  # noqa: BLE001 - 행 생략으로 강등
         logger.warning("[brief] 대기 레벨 조회 실패: %s", e)
+    # 💪 강세 코인 · 🆕 신규 상장 (2027-01-01) — 실패 시 줄 생략
+    try:
+        tail.extend(_movers_lines(conn, now, timeout))
+    except Exception as e:  # noqa: BLE001
+        logger.warning("[brief] 강세 코인 줄 실패: %s", e)
     if tail:
         lines.append(_SEP)
         lines.extend(tail)

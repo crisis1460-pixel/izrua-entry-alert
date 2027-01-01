@@ -102,6 +102,11 @@ check("수리1: 소스 코드에 '90d' 리터럴이 더 이상 없다",
 # ══════════════════════════════════════════════════════════════════
 from collector import coingecko
 from config import settings
+# 2027-01-01 고도화 스위치 — 이 파일의 기존 검증은 종전 동작이 전제다(새 동작은 test_upgrade.py).
+# touch_extra_record·brief_movers 는 외부 조회라 테스트에서는 반드시 끈다.
+settings.SETTINGS.update(tp_reply_enabled=False, stall_reply_enabled=False,
+                         second_entry_enabled=False, touch_extra_record_enabled=False,
+                         cluster_band_dynamic=False, brief_movers_enabled=False)
 # 2026-09-27 CI 시한폭탄 수리: 무장 관용 기준시각(watch_arming_since_ts)의 운영 기본값
 # (09-27 10:48 KST)을 그대로 두면, 별도 DB 를 쓰는 블록(SA/SB 등)의 "수집=지금−1h" 픽스처가
 # 실행 시각에 따라 레거시↔신규로 뒤바뀐다(11:48 이후 실행 시 7건 실패, CI eb42c19b7).

@@ -760,6 +760,32 @@ def fetch_taker_buy_sell_ratio(symbol: str, timeout: float) -> Optional[float]:
                             timeout, "takerRatio")
 
 
+def fetch_okx_liquidations_1h(symbol: str, timeout: float) -> Optional[dict]:
+    """최근 1시간 OKX 무기한 선물 강제청산 체결 건수 {"long": n, "short": n}.
+    공개 주소(키 없음). 해당 선물이 없거나 실패면 None (2027-01-01, 기록 전용)."""
+    r = requests.get("https://www.okx.com/api/v5/public/liquidation-orders",
+                     params={"instType": "SWAP", "uly": f"{symbol}-USDT", "state": "filled"},
+                     timeout=timeout)
+    if r.status_code != 200:
+        return None
+    j = r.json()
+    if str(j.get("code")) != "0":
+        return None
+    cutoff = (time.time() - 3600) * 1000
+    out = {"long": 0, "short": 0}
+    for row in j.get("data") or []:
+        for d in row.get("details") or []:
+            try:
+                if float(d.get("ts") or 0) < cutoff:
+                    continue
+            except (TypeError, ValueError):
+                continue
+            side = d.get("posSide")
+            if side in out:
+                out[side] += 1
+    return out
+
+
 def fetch_usdt_price(symbol: str, timeout: float) -> Optional[float]:
     """코인의 USDT 페어 현재가. 전 경로 실패 시 None
     (김프 줄만 생략됨 — 알림 발송은 계속된다)."""

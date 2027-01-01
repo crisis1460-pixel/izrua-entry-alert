@@ -49,8 +49,43 @@ SETTINGS = {
     # 중앙값 3.3분 → 1분 안팎 목표). until 은 '스크립트 시작 후' 초 — 잡 준비 15초 +
     # 커밋 5초를 더해도 다음 디스패치(240초) 전에 잡이 끝나도록 180. 0 이면 기능 끔.
     "fast_watch_until_sec": 180,
-    "fast_watch_interval_sec": 30,
+    "fast_watch_interval_sec": 10,       # 2027-01-01 고도화: 30 → 10초(업비트 시세 1콜)
     "fast_watch_max_runs": 3,            # 한 잡에서 즉시 가격체크 최대 횟수
+    # ── 2027-01-01 고도화(대표 "전체 개발") ─────────────────────────────────
+    # 수집 중 감시: 수집 회차(약 10분) 동안에도 부모 프로세스가 현재가를 확인해 진입가에
+    # 닿으면 가격체크를 즉시 돌린다. 종전엔 수집이 끝날 때까지 아무도 가격을 보지 않았다.
+    "collect_watch_enabled": True,
+    "collect_watch_max_runs": 4,         # 수집 1회 동안 즉시 가격체크 최대 횟수
+    "collect_watch_busy_timeout_ms": 30000,  # 수집·가격체크가 동시에 쓸 때 DB 잠금 대기
+    # 텔레그램 빠른 수집: 전체 수집(4시간) 사이에 텔레그램 채널만 이 간격으로 읽는다.
+    # 12월 759건 재현: 게시 12분 뒤 수집이면 알림 16건, 4시간 뒤면 13건. 0 이면 끔.
+    "tg_fast_collect_interval_min": 30,
+    "tg_fast_collect_timeout_sec": 150,
+    # 일봉 이상 글은 만료를 늦춘다 — 최근 90일 미터치 만료 110건 중 28건이 일봉 이상.
+    "level_expiry_long_hours": 720,          # 30일 (0 이면 종전대로 전부 7일)
+    "level_expiry_long_min_tf_hours": 24,
+    # 목표 도달·횡보 소식을 터치 알림의 **무음 답글**로 붙인다(터치 알림이 나간 건만).
+    "tp_reply_enabled": True,
+    "stall_reply_enabled": True,
+    "stall_reply_window_frac": 0.5,      # 판정 기간의 이 비율이 지나도록 1차 목표 미도달이면 1회
+    # 작성자가 같은 코인의 조기 종료·취소 글을 올리면 그 채널의 대기 진입가를 만료.
+    "telegram_cancel_enabled": True,
+    "telegram_cancel_window_hours": 168,
+    # 모닝 브리핑 추가 줄 (2027-01-01): 전날 강했던 원화 코인 · 업비트 신규 상장.
+    # 진입가 글이 없는 코인은 봇이 전혀 보여 주지 못하던 공백을 메운다.
+    "brief_movers_enabled": True,
+    "brief_movers_top_n": 5,
+    "brief_movers_min_value_krw": 5_000_000_000,   # 24시간 거래대금 50억 미만은 제외
+    "brief_movers_exclude": ["USDT", "USDC", "DAI", "TUSD", "USD1", "USDE", "FDUSD", "PYUSD"],
+    "brief_new_listing_hours": 36,
+    # 묶음 범위를 코인의 당일 변동 폭에 맞춘다(기준 5% = 1배, 최대 3배).
+    "cluster_band_dynamic": True,
+    "cluster_band_ref_range": 0.05,
+    "cluster_band_max_mult": 3.0,
+    # 터치 알림 순간 빗썸 시세 차이·선물 청산 건수를 기록만 한다(알림·등급 미반영).
+    "touch_extra_record_enabled": True,
+    # 분할 진입 글의 2차 진입가도 감시(도달 시 첫 알림에 무음 답글).
+    "second_entry_enabled": True,
     # 수집 자체 시간 예산 (2026-08-15 수리). 24시간 슬로우 페이싱(12~18s) 전환 후
     # 유니버스 완주에 ~20분이 걸려 **매 회차** run_cycle 의 12분 하드킬에 걸렸다 —
     # 하드킬은 subprocess 실패라 last_collect_at(성공 마킹)이 영원히 안 찍혀
@@ -90,7 +125,7 @@ SETTINGS = {
     # 작업(≈ 12분 예산의 8%)으로 유계된다. 커밋 자체는 fsync 1회(ms 단위)라 81심볼
     # 회차에 8~9회 늘어도 sleep 400초 옆에서는 측정 불가 수준. 1 로 낮춰도 안전하며
     # (손실 최소화) 값을 키울수록 하드킬 손실 구간이 그대로 커진다.
-    "collect_commit_every_symbols": 10,
+    "collect_commit_every_symbols": 1,   # 2027-01-01: 10 → 1 (수집 중 감시가 DB 잠금에 안 막히게)
 
     # 텔레그램 공개채널 소스 (2026-07-27 기획 카드 #14 — 두 번째 입력원)
     # TradingView 단일 의존이 구조적 위험이라(403 한 번에 회차 수집 0건) t.me/s/{채널}
@@ -364,8 +399,10 @@ SETTINGS = {
     "alert_sound_min_grade": "C",
     # 2026-08-17 사용자 결정: 3 → 5 완화. 인기 알트 반복 터치 억제 45건/주
     # 완화 목적. 글로벌 상한(15)은 유지 — 코인당만 여유.
-    "alert_max_per_coin_per_day": 5,     # 코인당 하루 알림 상한
-    "alert_max_global_per_day": 15,      # 전체 코인 합산 하루 알림 상한 (알림 피로 방지)
+    # 2027-01-01 대표 결정("전체 개발" — 기획안 16번): 하루 상한 제거. 0 = 상한 없음.
+    # 알림이 많으면 대표가 /제외 나 필터로 조인다(01-01 방침). 종전 5 / 15.
+    "alert_max_per_coin_per_day": 0,     # 코인당 하루 알림 상한 (0=없음)
+    "alert_max_global_per_day": 0,       # 전체 코인 합산 하루 알림 상한 (0=없음)
     "alert_min_timeframe_hours": 4.0,    # 이 타임프레임 미만 아이디어는 알림 제외
                                           # (스캘핑/단타 필터). NULL(미명시)은 통과.
     # 최종(마지막) TP 가 진입가 대비 이 % 미만이면 알림 제외 (2026-08-03 사용자 결정:
@@ -859,12 +896,62 @@ SETTINGS = {
     # 빈 문자열이면 비활성(핑 안 함).
     "deadman_ping_url": "",
 
+    # ── 운영·검증 도구 (2027-01-01) ──────────────────────────────────────────
+    # 감시견(.github/workflows/watchdog.yml → scripts/watchdog.py): 회차와 **다른
+    # 워크플로**가 30분마다 마지막 회차 시각을 보고, 이 값(분)보다 오래됐으면 경보.
+    # 회차 내부 공백 감시(price_check_gap_alert_minutes)는 "다음에 살아난 회차"가
+    # 사후에 알리는 구조라 끝내 안 살아나면 침묵한다 — 그 구멍을 메운다.
+    # 주 경로(cron-job.org 4분)가 죽고 GH schedule 백업(30분, 지연 잦음)만 남으면
+    # 45분은 넘을 수 있다 — 그 경우의 경보는 "주 경로 고장"이라는 유효한 신호다.
+    "watchdog_stale_min": 45,
+    # 작성자 통계(워쳐 아티팩트) 연속 수신 실패가 이 횟수에 **도달한 회차에 한 번**
+    # 로그·Actions 경고를 남긴다(수집 4h 주기 × 6 ≈ 하루). 텔레그램 발송 없음(내부 정보).
+    "watcher_stats_fail_alert_streak": 6,
+    # 기준 검정 도구(scripts/validate_rule.py) "반영 가능" 판정 기본 기준.
+    "validate_rule_min_bin_n": 30,        # (a) 각 구간 최소 표본
+    "validate_rule_min_diff_pp": 15.0,    # (b) 최상·최하 구간 도달률 차이(%p)
+    "validate_rule_alpha": 0.05,          # (c) 순열 검정 유의수준
+    "validate_rule_month_min_n": 5,       # (d) 월별 방향 판정에 쓰는 달의 구간별 최소 표본
+
     # 파일 경로 — data/ 는 레포에 커밋 백되는 영속 상태 (아티팩트 3일 만료 대체)
     "db_path": "data/levels.db",
     "universe_cache_path": "data/universe.json",
     "universe_first_seen_cache_path": "data/universe_first_seen.json",
     "universe_rank_history_cache_path": "data/universe_rank_history.json",
+
+    # 텔레그램 명령 (2027-01-01, notify/commands.py) — 대표가 채팅방에 /대기 · /제외 코인 ·
+    # /상태 · /무음 23-8 을 보내면 다음 회차가 읽어 답한다. TELEGRAM_CHAT_ID 채팅만 처리.
+    # 아무도 명령을 보내지 않으면 알림 동작은 종전과 같다(회차당 getUpdates 1콜만 추가).
+    "commands_enabled": True,
+    "commands_max_per_cycle": 10,     # 한 회차에 답하는 명령 수 상한(나머지는 다음 회차)
+    "commands_max_age_sec": 3600,     # 이보다 오래된 메시지는 답하지 않고 넘긴다
 }
+
+
+# ── 수집처 목록 파일 (2027-01-01) ─────────────────────────────────────────────
+# config/sources.json 에 적힌 목록이 위 기본값보다 우선한다. 채널·피드를 넣고 뺄 때
+# 코드를 고치지 않고 이 파일만 바꾸면 된다(새 채널 추가는 대표 승인 후에만).
+# 파일이 없거나 깨졌으면 위 기본값 그대로 — 설정 실수로 수집이 멈추지 않게 한다.
+_SOURCE_KEYS = ("telegram_source_channels", "news_rank_feeds")
+
+
+def _load_sources_file() -> None:
+    import json as _json
+    from pathlib import Path as _Path
+    p = _Path(__file__).resolve().parent / "sources.json"
+    try:
+        data = _json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if not isinstance(data, dict):
+        return
+    for k in _SOURCE_KEYS:
+        v = data.get(k)
+        if isinstance(v, list) and v:
+            SETTINGS[k] = v
+
+
+_load_sources_file()
 
 
 def get(key: str):

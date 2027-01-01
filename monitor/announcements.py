@@ -33,6 +33,7 @@ import html
 import json
 import logging
 import re
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -188,8 +189,83 @@ def _fetch(timeout: float, per_page: int) -> list:
         resp.raise_for_status()
         return _extract_notices(resp.json())
     except Exception as e:  # noqa: BLE001 - 비문서화 API, 어떤 실패도 회차를 막으면 안 됨
-        logger.warning("[공지] 조회 실패 - 이번 주기 건너뜀: %s", e)
+        global _last_fetch_failed
+        _last_fetch_failed = True
+        logger.warning("[공지] 조회 실패 - 공식 시세 정보로 대신 확인: %s", e)
         return []
+
+
+# ── 공식 시세 정보 폴백 (2027-01-01) ─────────────────────────────────────────
+# 공지 주소(api-manager)는 비공식이라 GitHub 러너에서 403 으로 막혔다(01-01 확인: 5회
+# 연속 실패). 업비트 **공식** 마켓 목록(/v1/market/all?isDetails=true)의 투자유의 표시와
+# 원화 마켓 목록을 매 폴링마다 저장해 두고, 직전과 비교한다.
+#   · 새로 유의가 붙은 코인 → 공지 조회가 실패한 회차에 한해 공지와 같은 처리(만료+경보)
+#   · 새로 생긴 원화 마켓 → 신규 상장으로 기록(모닝 브리핑이 읽는다)
+_last_fetch_failed = False
+_OFFICIAL_URL = "https://api.upbit.com/v1/market/all"
+_WARN_META = "upbit_warning_symbols"
+_MARKETS_META = "upbit_krw_markets"
+NEW_LISTING_META = "upbit_new_listings"
+
+
+def _official_snapshot(timeout: float):
+    """(유의 심볼 집합, 원화 마켓 심볼 집합). 실패 시 None."""
+    try:
+        resp = requests.get(_OFFICIAL_URL, params={"isDetails": "true"}, timeout=timeout)
+        resp.raise_for_status()
+        from monitor import upbit as _upbit
+        warned, markets = set(), set()
+        for m in resp.json():
+            code = str((m or {}).get("market") or "")
+            if not code.startswith("KRW-"):
+                continue
+            sym = code[4:]
+            markets.add(sym)
+            if _upbit.UPBIT_WARNING_CODE in _upbit.parse_market_warning(m):
+                warned.add(sym)
+        return (warned, markets) if markets else None
+    except Exception as e:  # noqa: BLE001
+        logger.warning("[공지] 공식 시세 정보 조회 실패(무시): %s", e)
+        return None
+
+
+def _load_set(conn, key: str):
+    try:
+        v = json.loads(db.get_meta(conn, key) or "null")
+        return set(v) if isinstance(v, list) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def official_diff(conn, now: float, timeout: float, snapshot=None) -> dict:
+    """공식 목록을 직전 저장분과 비교. 반환 {"new_warned": [...], "new_listed": [...]}.
+    첫 실행(저장분 없음)은 기준선만 저장하고 아무것도 돌려주지 않는다."""
+    out = {"new_warned": [], "new_listed": []}
+    snap = snapshot if snapshot is not None else _official_snapshot(timeout)
+    if not snap:
+        return out
+    warned, markets = snap
+    prev_w, prev_m = _load_set(conn, _WARN_META), _load_set(conn, _MARKETS_META)
+    if prev_w is not None:
+        out["new_warned"] = sorted(warned - prev_w)
+    # 마켓 목록이 비정상적으로 줄어든 응답(절반 미만)은 기준선으로 삼지 않는다.
+    if prev_m is not None and len(markets) >= len(prev_m) * 0.5:
+        out["new_listed"] = sorted(markets - prev_m)
+        if len(out["new_listed"]) > 10:      # 한 번에 10개 넘게 생겼다면 응답 이상
+            out["new_listed"] = []
+    if out["new_listed"]:
+        try:
+            old = json.loads(db.get_meta(conn, NEW_LISTING_META) or "[]")
+            old = old if isinstance(old, list) else []
+        except (TypeError, ValueError):
+            old = []
+        old = [x for x in old if isinstance(x, dict) and now - float(x.get("at") or 0) < 7 * 86400]
+        old += [{"symbol": s, "at": now} for s in out["new_listed"]]
+        db.set_meta(conn, NEW_LISTING_META, json.dumps(old[-30:]))
+    db.set_meta(conn, _WARN_META, json.dumps(sorted(warned)))
+    if prev_m is None or len(markets) >= len(prev_m) * 0.5:
+        db.set_meta(conn, _MARKETS_META, json.dumps(sorted(markets)))
+    return out
 
 
 # ── 발송 중복 방지 (meta) ────────────────────────────────────────────
@@ -348,7 +424,42 @@ def check_announcements(conn, now: float, cfg_get) -> dict:
     # 암묵 커밋이 안 돌아 이 "시도했다" 마킹까지 함께 롤백되던 경로 차단.
     result["polled"] = True
 
+    global _last_fetch_failed
+    _last_fetch_failed = False
     notices = _fetch(cfg_get("http_timeout_sec"), cfg_get("announcement_page_size"))
+    # 공식 시세 정보 비교는 매 폴링마다(기준선 유지 + 신규 상장 기록). 실패 격리.
+    diff = {"new_warned": [], "new_listed": []}
+    try:
+        diff = official_diff(conn, now, cfg_get("http_timeout_sec"))
+    except Exception as e:  # noqa: BLE001
+        logger.warning("[공지] 공식 시세 정보 비교 실패(무시): %s", e)
+    if _last_fetch_failed:
+        # 공지를 못 읽은 회차 — 새로 유의가 붙은 추적 코인을 공지와 같은 방식으로 처리.
+        _hit = [s for s in diff["new_warned"]
+                if s in set(active_symbols) and f"warn:{s}" not in sent_set]
+        if _hit:
+            nid = "warn" + time.strftime("%Y%m%d", time.gmtime(now + 9 * 3600))
+            title = "투자유의 종목 지정 (업비트 시세 정보 기준)"
+            expired = 0
+            for symbol in _hit:
+                expired += db.expire_levels_for_coin(
+                    conn, symbol, reason=f"upbit_notice:{nid}", now=now)
+                db.remove_volume_watch(conn, f"KRW-{symbol}")
+            result["matched"] = len(_hit)
+            result["expired"] += expired
+            for s in _hit:                      # 공지가 되살아나도 같은 코인을 또 알리지 않게
+                sent_keys.append(f"warn:{s}")
+                sent_set.add(f"warn:{s}")
+            if _dispatch(title, _hit, expired, nid, sent_keys, sent_set):
+                result["alerted"] += 1
+                logger.warning("[공지] 유의 지정 경보(공식 시세 정보): %s / 레벨 %d건 만료",
+                               " · ".join(_hit), expired)
+            else:
+                _save_pending(conn, _load_pending(conn) + [
+                    {"nid": nid, "title": title, "symbols": _hit,
+                     "expired": expired, "first_at": now}])
+                result["pending"] = 1
+            _save_sent_keys(conn, sent_keys)
     if not notices:
         return result
 
@@ -368,7 +479,8 @@ def check_announcements(conn, now: float, cfg_get) -> dict:
 
     for notice, symbols in matches:
         nid = _notice_id(notice)
-        fresh = [s for s in symbols if f"{nid}:{s}" not in sent_set]
+        fresh = [s for s in symbols if f"{nid}:{s}" not in sent_set
+                 and f"warn:{s}" not in sent_set]
         if not fresh:
             continue
         title = _notice_title(notice)

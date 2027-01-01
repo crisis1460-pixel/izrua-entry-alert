@@ -24,6 +24,8 @@ from scripts import run_cycle, run_collect
 
 TEST_DB = "cache/_test_cycle.db"
 settings.SETTINGS["db_path"] = TEST_DB
+# 텔레그램 명령 확인은 끈다 - 로컬에 실제 토큰이 있어도 테스트가 대표의 명령을 읽어 가지 않게
+settings.SETTINGS["commands_enabled"] = False
 # 운영 기본값은 자동발송 OFF(2026-07-26 사용자 결정)지만, 아래 R7~X4 는 리포트 발송
 # 경로 자체(주기 판정·실패 백오프·부분 실패 격리)를 검증하는 테스트라 ON 을 전제로 한다.
 # 스위치 동작 자체는 마지막 R14 가 ON/OFF 를 오가며 따로 검증한다.

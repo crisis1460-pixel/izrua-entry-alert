@@ -284,7 +284,7 @@ def _sanity_price(coin: dict):
 # ── 글 1건 → 레벨 저장 (입력원 공통 경로) ──────────────────────────────
 def _ingest_idea(conn, coin: dict, idea: dict, author_stats: dict, timeout: float,
                  source: str = "tradingview", lookup_followers: bool = True,
-                 skip_counts: dict = None):
+                 skip_counts: dict = None, entry_override: float = None):
     """글 1건을 파싱→등급→저장까지 처리. 반환 (셋업 있었나, 신규 저장인가).
 
     2026-07-26 수리: 글 1건의 파싱/등급/저장 오류가 사이클 전체 커밋을 굴리지 못하게
@@ -312,6 +312,14 @@ def _ingest_idea(conn, coin: dict, idea: dict, author_stats: dict, timeout: floa
             setup = parse_setup(text, current_price=_sanity_price(coin))
         if not setup or not setup.get("entry"):
             return False, False
+        # 분할 진입의 2차 진입가 (2027-01-01) — 같은 글의 손절·목표를 그대로 쓰고 진입가만
+        # 바꾼 레벨을 하나 더 만든다. 롱이고, 1차보다 낮고(최대 30%), 손절보다 높을 때만.
+        if entry_override is not None:
+            _e1, _sl1 = setup["entry"], setup.get("sl")
+            if (setup.get("direction") != "long" or not (_e1 * 0.7 <= entry_override < _e1)
+                    or (_sl1 and entry_override <= _sl1)):
+                return True, False
+            setup = dict(setup, entry=entry_override)
         # 비셋업 글 스킵 (2026-09-27 감사 C-R/C-C, 스위치 extract_nonsetup_skip) —
         # 결과보고·"NOT signals"·본문 티커 불일치. short 스킵과 같은 반환 규약:
         # had_setup=True 로 돌려 텔레그램 루프가 뉴스로 오분류하지 않게 한다.
@@ -411,7 +419,11 @@ def _ingest_idea(conn, coin: dict, idea: dict, author_stats: dict, timeout: floa
             _up = (_p_now <= _e) if setup["direction"] == "short" else (_p_now >= _e)
             level["armed"] = 1 if _up else 0
             level["armed_at"] = level["collected_at"] if _up else None
-        return True, bool(db.upsert_level(conn, level))
+        _is_new = bool(db.upsert_level(conn, level))
+        if entry_override is not None and _is_new:
+            conn.execute("UPDATE levels SET entry_seq=2 WHERE signal_key=?",
+                         (level["signal_key"],))
+        return True, _is_new
     except Exception as e:  # noqa: BLE001 - 글 1건 오류가 사이클 전체를 막으면 안 됨
         logger.warning("[%s] 아이디어 1건 처리 실패 - 스킵: %s", coin.get("symbol"), e)
         return None, False
@@ -572,6 +584,38 @@ def _collect_tv_feed(conn, universe: list, author_stats: dict, timeout: float,
     return n_posts, n_setup, n_new, visited
 
 
+_TG_CANCEL_SEEN_META = "tg_cancel_replied_urls"
+
+
+def _handle_tg_cancel(conn, post: dict, symbol: str, channel: str) -> int:
+    """취소 글 1건 처리: 대기 진입가 만료 + 이미 나간 알림에는 무음 답글 1회. 반환 만료 건수.
+    만료는 멱등이라 같은 글을 다시 읽어도 무해하고, 답글만 글 URL 로 중복을 막는다."""
+    try:
+        ts = float(post.get("published_at") or 0) or time.time()
+    except (TypeError, ValueError):
+        ts = time.time()
+    win = float(settings.get("telegram_cancel_window_hours") or 168) * 3600
+    author = post.get("author") or channel
+    n, mids = db.cancel_levels_by_author(conn, symbol, author, ts, since_ts=ts - win)
+    if n:
+        logger.info("[tg] %s %s 작성자 취소 글 - 대기 진입가 %d건 만료", channel, symbol, n)
+    url = post.get("url") or ""
+    if mids and url:
+        try:
+            seen = json.loads(db.get_meta(conn, _TG_CANCEL_SEEN_META, "[]") or "[]")
+            if not isinstance(seen, list):
+                seen = []
+        except ValueError:
+            seen = []
+        if url not in seen:
+            from notify import telegram as _tg
+            for mid in mids:
+                _tg.send(_tg.render_cancel_reply(symbol, author, url), urgency="low",
+                         reply_to_message_id=mid)
+            db.set_meta(conn, _TG_CANCEL_SEEN_META, json.dumps((seen + [url])[-200:]))
+    return n
+
+
 def _collect_telegram(conn, universe: list, author_stats: dict, timeout: float,
                       max_age_hours, skip_counts: dict = None):
     """공개채널 화이트리스트를 돌며 글을 수집·저장. 반환 (글수, 셋업수, 신규수).
@@ -638,6 +682,14 @@ def _collect_telegram(conn, universe: list, author_stats: dict, timeout: float,
                     logger.warning("[tg] %s 이름/시장 뉴스 실패(무시): %s", channel, e)
                 continue
             _raw = f"{post.get('title') or ''}\n{post.get('description') or ''}"
+            # 작성자 조기 종료·취소 글 (2027-01-01) — 그 채널·코인의 앞선 신호를 거둔다.
+            if settings.get("telegram_cancel_enabled") and telegram_source.looks_like_cancel(_raw):
+                try:
+                    _handle_tg_cancel(conn, post, symbol, channel)
+                except Exception as e:  # noqa: BLE001
+                    logger.warning("[tg] %s %s 취소 글 처리 실패(무시): %s", channel, symbol, e)
+                skip_counts["tg_cancel"] = skip_counts.get("tg_cancel", 0) + 1
+                continue
             if telegram_source.looks_like_result(_raw) or post.get("url") in _hyped:
                 # 지난 거래 후기, 또는 게시 30분 안에 "목표 달성"이 붙은 신호(사후 게시 의심).
                 skip_counts["tg_result"] = skip_counts.get("tg_result", 0) + 1
@@ -650,6 +702,15 @@ def _collect_telegram(conn, universe: list, author_stats: dict, timeout: float,
                 source="telegram", lookup_followers=False, skip_counts=skip_counts)
             n_setup += 1 if had_setup else 0
             n_new += 1 if is_new else 0
+            # 분할 진입의 2차 진입가도 레벨로 (2027-01-01)
+            if had_setup and settings.get("second_entry_enabled"):
+                _e2 = telegram_source.second_entry(_raw)
+                if _e2:
+                    _, _new2 = _ingest_idea(
+                        conn, by_symbol[symbol], _sig, author_stats, timeout,
+                        source="telegram", lookup_followers=False, skip_counts=skip_counts,
+                        entry_override=_e2)
+                    n_new += 1 if _new2 else 0
             # 뉴스·시황 요약 알림 (2026-08-17) — 매매 셋업 파싱 실패지만 심볼은
             # 매칭된 게시글(시황·뉴스)을 별도 알림. 상한·쿨다운·설정 스위치는
             # notify/news_brief.py 내부에서 처리. 전 실패 격리.
@@ -678,6 +739,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--symbols", help="콤마구분 심볼 (지정 시 유니버스 대신 사용)")
     ap.add_argument("--limit", type=int, help="유니버스 상위 N개만")
+    ap.add_argument("--telegram-only", action="store_true",
+                    help="텔레그램 채널만 수집(전체 수집 사이의 빠른 수집, 2027-01-01)")
     args = ap.parse_args()
 
     t0 = time.time()
@@ -754,7 +817,8 @@ def main() -> int:
     except Exception as e:  # noqa: BLE001 - 가드 실패가 수집을 막으면 안 됨
         logger.warning("동명이인 가드/진입가 sanity 폴백 생략(오류): %s", e)
 
-    author_stats = watcher_stats.load_author_stats()
+    # 텔레그램 빠른 수집은 작성자 통계(TradingView 작성자용 아티팩트)를 쓰지 않는다.
+    author_stats = {} if args.telegram_only else watcher_stats.load_author_stats()
 
     n_posts = n_new = n_setup = n_ingest_errors = 0
     # short 시그널 스킵 집계 (2026-09-13 Q3) - TV·텔레그램 두 경로가 같은 dict 를
@@ -776,6 +840,12 @@ def main() -> int:
     tv_deadline_sec = float(settings.get("collect_tv_deadline_sec") or 570)
 
     with db.connect(db_path) as conn:
+        # 작성자 통계 수신 실패 기록(2027-01-01) — 연속 실패 횟수·마지막 성공 시각을 meta 에.
+        try:
+            if not args.telegram_only:      # 빠른 수집은 작성자 통계를 받지 않는다
+                watcher_stats.record_fetch_health(conn, author_stats)
+        except Exception as e:  # noqa: BLE001 - 기록 실패가 수집을 막으면 안 됨
+            logger.warning("[watcher] 수신 실패 기록 생략(오류): %s", e)
         # ── 차단 쿨다운 복원 (2026-07-28 수리) ──────────────────────────────
         # 회차마다 새 프로세스라 tradingview._blocked_until 이 0 으로 리셋된다 →
         # "30분 쿨다운"이 사실상 한 회차 안에서만 유효했다. 여기서 DB 값을 실어
@@ -815,6 +885,16 @@ def main() -> int:
         # 차단될 위험보다 안티게이밍 기능이 아예 안 도는 손실이 훨씬 크다.
         # (직전 회차의 쿨다운이 아직 안 끝난 채로 회차가 시작된 경우엔 여기서도 그대로
         #  break 하고 게이트를 소진하지 않는다 — 그건 정상 동작이다.)
+        # ── 텔레그램 빠른 수집 (2027-01-01) — 전체 수집 사이에 채널만 읽고 끝낸다.
+        # TradingView·RSS·뒷정리는 건드리지 않는다(전체 수집 회차가 그대로 맡는다).
+        if args.telegram_only:
+            tg_posts, tg_setup, tg_new = _collect_telegram(
+                conn, universe, author_stats, timeout, max_age_h, skip_counts=skip_counts)
+            db.set_meta(conn, _TG_BLOCKED_UNTIL_KEY, str(telegram_source.blocked_until()))
+            conn.commit()
+            logger.info("텔레그램 빠른 수집 완료(%.0f초): 글 %d건 → 셋업 %d건 → 신규 %d건",
+                        time.time() - t0, tg_posts, tg_setup, tg_new)
+            return 0
         n_deleted = _check_deletions(conn, timeout)
 
         # ── 중간 커밋 #1: 삭제확인 결과 확정 (2026-07-27 교차감사 M1) ─────────
@@ -987,7 +1067,10 @@ def main() -> int:
         # 즉 중간 커밋으로 "수집분만 살고 뒷정리는 안 된" 상태가 남아도 무해하다.
         try:
             reparsed = db.reparse_all(conn)
-            expired = db.expire_old(conn, settings.get("level_expiry_hours") * 3600)
+            expired = db.expire_old(
+                conn, settings.get("level_expiry_hours") * 3600,
+                long_age_sec=(settings.get("level_expiry_long_hours") or 0) * 3600,
+                long_min_tf_hours=settings.get("level_expiry_long_min_tf_hours") or 0)
             st = db.stats(conn)
         except Exception as e:  # noqa: BLE001 - 뒷정리 실패가 쿨다운 영속화를 막으면 안 된다
             logger.error("뒷정리(reparse/expire/stats) 실패: %s: %s", type(e).__name__, e,

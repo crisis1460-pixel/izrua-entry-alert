@@ -24,6 +24,42 @@ _BASE = "https://api.upbit.com/v1"
 _CANDLE_PACE_SEC = 0.12  # 초당 ~8콜 (한도 10의 80%)
 
 
+def bithumb_gap_pct(symbol: str, upbit_krw, timeout: float):
+    """(업비트가 − 빗썸가)/빗썸가 ×100. 빗썸 미상장·조회 실패면 None (2027-01-01, 기록 전용)."""
+    if not upbit_krw:
+        return None
+    r = requests.get(f"https://api.bithumb.com/public/ticker/{symbol}_KRW", timeout=timeout)
+    if r.status_code != 200:
+        return None
+    j = r.json()
+    if str(j.get("status")) != "0000":
+        return None
+    px = float((j.get("data") or {}).get("closing_price") or 0)
+    return round((float(upbit_krw) - px) / px * 100, 3) if px > 0 else None
+
+
+# 직전 fetch_prices 응답의 부산물 {market: 당일 변동폭 비율} (2027-01-01 변동 폭 묶음 범위).
+# (고가−저가)/전일 종가. 같은 1콜 응답에서 얻으므로 추가 호출 0. 조회 실패·미조회면 빈 dict.
+_last_day_ranges: dict = {}
+
+
+def last_day_ranges() -> dict:
+    return dict(_last_day_ranges)
+
+
+def _keep_day_ranges(rows) -> None:
+    global _last_day_ranges
+    out = {}
+    for t in rows or []:
+        try:
+            pc = float(t.get("prev_closing_price") or 0)
+            if pc > 0:
+                out[t["market"]] = (float(t["high_price"]) - float(t["low_price"])) / pc
+        except (KeyError, TypeError, ValueError):
+            continue
+    _last_day_ranges = out
+
+
 def fetch_prices(markets: list, timeout: float) -> dict:
     """여러 마켓 현재가를 1콜로. 반환 {market: price}.
     배치 400/404(상폐 종목 포함 시) 시 개별 재시도로 유효 마켓 구제."""
@@ -34,7 +70,9 @@ def fetch_prices(markets: list, timeout: float) -> dict:
             f"{_BASE}/ticker", params={"markets": ",".join(markets)}, timeout=timeout
         )
         resp.raise_for_status()
-        return {t["market"]: float(t["trade_price"]) for t in resp.json()}
+        _rows = resp.json()
+        _keep_day_ranges(_rows)
+        return {t["market"]: float(t["trade_price"]) for t in _rows}
     except requests.exceptions.HTTPError as e:
         if e.response is not None and e.response.status_code == 429:
             logger.warning("[upbit] 현재가 429 — 1초 대기 후 재시도")

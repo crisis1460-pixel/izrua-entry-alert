@@ -1,0 +1,58 @@
+name: watchdog
+
+# 감시견 (2027-01-01) — 회차(price-check.yml)가 멈추면 **다른 경로**로 경보한다.
+# 회차 내부의 공백 경보는 "다음에 살아난 회차"가 사후에 보내는 구조라, 회차가 끝내
+# 살아나지 않으면 침묵한다. 이 워크플로는 회차와 독립된 트리거·동시성 그룹에서
+# 저장소에 커밋된 상태(meta 하트비트 + 마지막 data 커밋 시각)만 읽어 판정한다.
+#
+# 쓰기 없음 — 저장소 상태 라이터는 price-check.yml 하나뿐이라는 불변식 유지
+# (권한도 contents: read 뿐이라 쓸 수 없다). 그래서 반복 발송 억제는 경과 시간만으로
+# 정한다(scripts/watchdog.py should_alert: 첫 30분 구간 + 이후 6시간 배수 구간).
+on:
+  schedule:
+    # 30분 주기. price-check 백업 schedule(정각·30분)과 겹치지 않게 7분 비켜 둔다.
+    # scripts/watchdog.py --interval-min 기본값(30)과 맞춰야 억제가 성립한다.
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "판정만 하고 텔레그램 발송은 생략"
+        type: boolean
+        default: false
+
+# 회차(db-writer)와 다른 그룹 — 회차 대기열이 막혀도 감시견은 돈다.
+concurrency:
+  group: watchdog
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # 마지막 data 커밋 시각을 git log 로 읽는다. 깊이 1 이면 HEAD 가 코드 커밋일 때
+          # 그 커밋이 data 커밋처럼 보여 정지를 가린다(스크립트가 얕은 경계 커밋은 버린다).
+          fetch-depth: 20
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"  # tests.yml / price-check.yml 과 일치
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      - name: 회차 정지 감시
+        env:
+          PYTHONIOENCODING: utf-8
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            python scripts/watchdog.py --dry-run
+          else
+            python scripts/watchdog.py
+          fi

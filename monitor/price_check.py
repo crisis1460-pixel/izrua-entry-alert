@@ -271,6 +271,45 @@ def _build_clusters(levels: list, band_pct: float) -> list:
     return clustering.build_clusters(levels, band_pct)
 
 
+def _coin_band(base_pct: float, day_range, cfg_get) -> float:
+    """코인의 당일 변동 폭에 맞춘 묶음 범위(%) (2027-01-01).
+
+    종전엔 모든 코인이 1% 고정이라, 하루 15%씩 움직이는 코인의 1.5% 떨어진 두 진입가가
+    따로 알림이 됐다. 당일 변동 폭이 기준(5%)의 몇 배인지만큼 넓히되 1~3배로 제한한다.
+    변동 폭을 모르면(조회 실패·테스트) 종전 값 그대로."""
+    try:
+        if not cfg_get("cluster_band_dynamic") or not day_range or day_range <= 0:
+            return base_pct
+        ref = float(cfg_get("cluster_band_ref_range") or 0.05)
+        mult = max(1.0, min(float(cfg_get("cluster_band_max_mult") or 3.0), day_range / ref))
+        return base_pct * mult
+    except Exception:  # noqa: BLE001
+        return base_pct
+
+
+def _record_touch_extra(conn, ids, coin: str, current_krw, cfg_get) -> None:
+    """터치 알림이 나간 순간의 참고 값 2가지를 **기록만** 한다 (2027-01-01).
+    · 빗썸 시세와의 차이(%) — 업비트만 순간적으로 튄 값이었는지 나중에 가려 보기 위함
+    · 최근 1시간 선물 강제청산 건수(롱/숏, OKX 공개) — 등급 재설계의 후보 항목
+    알림 내용·발송 여부에는 영향이 없고, 실패는 전부 삼킨다."""
+    if not cfg_get("touch_extra_record_enabled"):
+        return
+    timeout = cfg_get("http_timeout_sec")
+    gap = liq = None
+    try:
+        gap = upbit.bithumb_gap_pct(coin, current_krw, timeout)
+    except Exception as e:  # noqa: BLE001
+        logger.info("[체크] %s 빗썸 비교 실패(무시): %s", coin, e)
+    try:
+        liq = binance.fetch_okx_liquidations_1h(coin, timeout)
+    except Exception as e:  # noqa: BLE001
+        logger.info("[체크] %s 청산 조회 실패(무시): %s", coin, e)
+    try:
+        db.record_touch_extra(conn, ids, gap, liq)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("[체크] %s 참고 값 기록 실패(무시): %s", coin, e)
+
+
 def _rep(cluster: list, current_usd: float = 0.0) -> dict:
     """대표 레벨 = 터치 시점 재채점 등급점수 최고 (필터·표시 기준).
 
@@ -471,7 +510,7 @@ def _touch_sound_urgency(rep_grade, cfg_get) -> str:
         rep_grade or "D", cfg_get("alert_sound_min_grade")) else "low"
 
 
-def _tp_dispatch(text: str, urgency: str, cfg_get) -> tuple:
+def _tp_dispatch(text: str, urgency: str, cfg_get, reply_to: int = None) -> tuple:
     """TP 알림 발송 디스패치 (2026-09-13 A안). 반환 (성공여부, sent플래그).
 
     tp_alert_send_enabled=False 면 **telegram.send 만 생략**하고 (True, 0) 을
@@ -482,9 +521,32 @@ def _tp_dispatch(text: str, urgency: str, cfg_get) -> tuple:
     sent 플래그는 alerts_log.sent 에 그대로 실려 '기록은 됐지만 발송은 안 됨'을
     구분한다. 나머지(CAS 전진·record_alert·ledger·resolve_outcome)는 전부 종전대로.
     """
-    if not cfg_get("tp_alert_send_enabled"):
-        return True, 0
-    return bool(telegram.send(text, urgency=urgency)), 1
+    if cfg_get("tp_alert_send_enabled"):
+        return bool(telegram.send(text, urgency=urgency)), 1
+    # 2027-01-01 대표 결정: 목표 도달을 터치 알림의 **무음 답글**로 붙인다. 터치 알림이
+    # 없던 건(reply_to 없음)은 종전대로 발송하지 않는다.
+    if cfg_get("tp_reply_enabled") and reply_to:
+        return bool(telegram.send(text, urgency="low", reply_to_message_id=reply_to)), 1
+    return True, 0
+
+
+def _followup_reply(conn, lv: dict, kind: str, text: str, cfg_get) -> bool:
+    """터치 알림에 무음 답글 1건 (2027-01-01). 메시지당 종류별 1회. 모든 실패는 삼킨다 —
+    답글이 판정·종결·회차를 막으면 안 된다."""
+    try:
+        mid = db.get_touch_message_id(conn, lv["id"])
+        if not mid or not db.followup_claim(conn, mid, kind):
+            return False
+        conn.commit()          # 차례를 먼저 확정(회차 겹침에서 중복 발송 차단)
+        if telegram.send(text, urgency="low", reply_to_message_id=mid):
+            logger.info("[답글] %s %s (msg=%d)", lv.get("coin_symbol"), kind, mid)
+            return True
+        db.followup_release(conn, mid, kind)
+        conn.commit()
+        return False
+    except Exception as e:  # noqa: BLE001
+        logger.warning("[답글] %s %s 실패(무시): %s", lv.get("coin_symbol"), kind, e)
+        return False
 
 
 # ── 결과 이모지 반응 (2026-09-22 Q4 사용자 결정) ────────────────────────────
@@ -660,7 +722,10 @@ def run_once(now: float | None = None) -> dict:
         except Exception as e:  # noqa: BLE001 - 회차 생존 최우선
             logger.warning("[체크] 공지 감시 실패(무시하고 진행): %s", e)
 
-        expired = db.expire_old(conn, cfg_get("level_expiry_hours") * 3600, now)
+        expired = db.expire_old(
+            conn, cfg_get("level_expiry_hours") * 3600, now,
+            long_age_sec=(cfg_get("level_expiry_long_hours") or 0) * 3600,
+            long_min_tf_hours=cfg_get("level_expiry_long_min_tf_hours") or 0)
         if expired:
             logger.info("[체크] 만료 처리 %d건", expired)
 
@@ -723,6 +788,7 @@ def run_once(now: float | None = None) -> dict:
 
         preview_band = cfg_get("preview_band_pct") / 100.0
         cluster_band = cfg_get("cluster_band_pct")
+        _day_ranges = upbit.last_day_ranges()   # fetch_prices 응답의 부산물(추가 호출 0)
         min_grade = cfg_get("alert_min_grade")
         daily_cap = cfg_get("alert_max_per_coin_per_day")
         global_daily_cap = cfg_get("alert_max_global_per_day")
@@ -1129,7 +1195,8 @@ def run_once(now: float | None = None) -> dict:
                 lows = [c[3] for c in (candles or []) if c[0] >= col]
                 return min([current] + lows)
 
-            for cluster in _build_clusters(tlevels, cluster_band):
+            for cluster in _build_clusters(
+                    tlevels, _coin_band(cluster_band, _day_ranges.get(ticker), cfg_get)):
                 _top_entry_usd = cluster[0].get("entry_usd") or 0
                 if not _top_entry_usd:
                     continue
@@ -1411,7 +1478,21 @@ def run_once(now: float | None = None) -> dict:
                             logger.warning("[체크] %s %s_warning 무음 기록 실패(무시): %s",
                                            coin, kind, e)
 
+                # 대표가 텔레그램 /제외 로 끈 코인 (2027-01-01 명령) — 알림만 끈다.
+                # 터치 기록·판정은 아래에서 그대로. 억제 관례는 위 유의 차단과 동일.
+                from notify import commands as _tg_cmds   # 지연 import (순환 방지)
+                if send_ok and _tg_cmds.is_muted(conn, coin):
+                    logger.info("[체크] %s 대표 제외 코인 - 알림 끔(%s_muted)", coin, kind)
+                    send_ok = False
+                    summary["suppressed_muted"] = summary.get("suppressed_muted", 0) + 1
+                    try:
+                        db.record_alert(conn, coin, f"{kind}_muted", ids, day, now, sent=0)
+                    except Exception as e:  # noqa: BLE001 - 기록 실패가 터치 경로를 죽이면 안 됨
+                        logger.warning("[체크] %s %s_muted 무음 기록 실패(무시): %s",
+                                       coin, kind, e)
+
                 if send_ok and kind == "touch" and \
+                        daily_cap and daily_cap > 0 and \
                         db.count_alerts_today(conn, coin, day, kind="touch") >= daily_cap:
                     logger.info("[체크] %s 일일 본알림 상한 도달 - 억제", coin)
                     send_ok = False
@@ -1419,6 +1500,7 @@ def run_once(now: float | None = None) -> dict:
 
                 # 전체 코인 합산 하루 알림 상한 (알림 피로 방지)
                 if send_ok and kind == "touch" and \
+                        global_daily_cap and global_daily_cap > 0 and \
                         db.count_all_alerts_today(conn, day, kind="touch") >= global_daily_cap:
                     logger.info("[체크] %s 글로벌 일일 알림 상한(%d) 도달 - 억제",
                                 coin, global_daily_cap)
@@ -1853,12 +1935,28 @@ def run_once(now: float | None = None) -> dict:
                         except Exception as e:  # noqa: BLE001
                             logger.warning("[체크] %s preview msgid 조회 실패(무시): %s",
                                            coin, e)
-                    _sent_mid = telegram.send(
-                        text,
-                        urgency=(_touch_sound_urgency(rep.get("grade"), cfg_get)
-                                 if touched else "low"),
-                        reply_to_message_id=_reply_to,
-                    )
+                    # 2차 진입가 (2027-01-01): 같은 글의 1차 알림이 이미 나갔으면 전체 알림
+                    # 대신 그 알림에 짧은 무음 답글만 붙인다. 1차 알림이 없었으면 보통 알림.
+                    _e2_parent = None
+                    if touched and cfg_get("second_entry_enabled"):
+                        try:
+                            _e2_parent = db.get_parent_touch_message_id(conn, ids)
+                        except Exception as e:  # noqa: BLE001
+                            logger.warning("[체크] %s 2차 진입가 조회 실패(무시): %s", coin, e)
+                    if _e2_parent:
+                        _sent_mid = telegram.send(
+                            telegram.render_second_entry_reply(
+                                coin, (rep.get("entry_usd") or 0) * usdt_krw,
+                                prices.get(rep.get("ticker")), post_url=rep.get("post_url")),
+                            urgency="low", reply_to_message_id=_e2_parent)
+                    else:
+                        _sent_mid = telegram.send(
+                            text,
+                            urgency=(_touch_sound_urgency(rep.get("grade"), cfg_get)
+                                     if touched and not _tg_cmds.is_quiet_now(conn, now)
+                                     else "low"),   # 무음 시간(/무음)엔 소리 없이
+                            reply_to_message_id=_reply_to,
+                        )
                     if _sent_mid:
                         _alert_sent = True
                         alert_ledger.append(db_path, coin, kind, ids, now)
@@ -1882,6 +1980,8 @@ def run_once(now: float | None = None) -> dict:
                             except Exception as e:  # noqa: BLE001
                                 logger.warning("[체크] %s touch msgid 저장 실패(무시): %s",
                                                coin, e)
+                        if touched:
+                            _record_touch_extra(conn, ids, coin, current, cfg_get)
                         # 표시된 판정 2종 로깅 (2026-08-07 자가검증) — 터치 본알림만.
                         # 발송 성공 직후에 기록해 "표시된 것만 기록" 불변식 유지.
                         # ma200_above (08-08): 내부 축적 전용 — 알림 무노출.
@@ -2542,13 +2642,14 @@ def _judge_outcomes(conn, prices, usdt_krw, get_range, now, cfg_get, obs=None) -
                     text = telegram.render_tp_partial_alert(
                         lv["coin_symbol"], _tp_alert_idx + 1, len(_tps_valid),
                         resolve_price, entry_krw, post_url=lv.get("post_url"),
-                        next_tp_krw=_nxt)
+                        next_tp_krw=_nxt, breakeven=True)
                     # 유/무음은 본알림과 동일 정책 (2026-08-16 리뷰 Fix8): 원
                     # 레벨의 터치 시점 등급(touch_grade, 없으면 grade) 기준 —
                     # C등급 무음 신호의 후속 TP 만 고음량이던 비대칭 제거.
                     # 2026-09-13 A안: 스위치 OFF 면 send 만 생략(= 성공 취급).
                     _ok, _sent_flag = _tp_dispatch(text, _touch_sound_urgency(
-                        lv.get("touch_grade") or lv.get("grade"), cfg_get), cfg_get)
+                        lv.get("touch_grade") or lv.get("grade"), cfg_get), cfg_get,
+                        reply_to=db.get_touch_message_id(conn, lv["id"]))
                     if _ok:
                         db.record_alert(conn, lv["coin_symbol"],
                                         _kind_inter, [lv["id"]], _tp_day, now,
@@ -2596,7 +2697,8 @@ def _judge_outcomes(conn, prices, usdt_krw, get_range, now, cfg_get, obs=None) -
                         # 유/무음 본알림 정책 승계 (Fix8) — 위 중간 TP 와 동일.
                         # 2026-09-13 A안: 스위치 OFF 면 send 만 생략(= 성공 취급).
                         _ok2, _sent_flag2 = _tp_dispatch(text, _touch_sound_urgency(
-                            lv.get("touch_grade") or lv.get("grade"), cfg_get), cfg_get)
+                            lv.get("touch_grade") or lv.get("grade"), cfg_get), cfg_get,
+                            reply_to=db.get_touch_message_id(conn, lv["id"]))
                         if _ok2:
                             db.record_alert(conn, lv["coin_symbol"],
                                             _kind, [lv["id"]], _tp_day, now,
@@ -2617,6 +2719,11 @@ def _judge_outcomes(conn, prices, usdt_krw, get_range, now, cfg_get, obs=None) -
                                     lv["coin_symbol"], _kind)
                     if not _touch_sent:
                         obs["suppressed_tp_gate"] += 1
+                elif _touch_sent and cfg_get("tp_reply_enabled"):
+                    # 목표가 하나뿐인 글의 목표 도달 — 터치 알림에 무음 답글 (2027-01-01).
+                    _followup_reply(conn, lv, "tp1", telegram.render_tp_partial_alert(
+                        lv["coin_symbol"], 1, 1, resolve_price, entry_krw,
+                        post_url=lv.get("post_url")), cfg_get)
                 if _pending_tp:
                     db.clear_pending_tp(conn, lv["id"])
                 db.resolve_outcome(conn, lv["id"], "hit", resolve_price, mode,
@@ -2649,6 +2756,13 @@ def _judge_outcomes(conn, prices, usdt_krw, get_range, now, cfg_get, obs=None) -
             # Q4: 이익 상태 기간만료 👌 / 손실 상태 기간만료는 실패(👎)와 동급.
             _react(conn, lv, "timeboxed_win" if oc == "timeboxed_win" else "fail",
                    cfg_get)
+        elif (cfg_get("stall_reply_enabled") and _tp_alert_idx == 0
+              and 0 <= elapsed - window_sec * float(cfg_get("stall_reply_window_frac") or 0.5)
+              < 6 * 3600):   # 막 절반을 넘긴 건만 — 배포 시점에 이미 지난 건을 몰아 보내지 않는다
+            # 횡보 답글 (2027-01-01) — 판정 기간의 절반이 지나도록 1차 목표 미도달이면 1회.
+            _followup_reply(conn, lv, "stall", telegram.render_stall_reply(
+                lv["coin_symbol"], elapsed, current, entry_krw,
+                post_url=lv.get("post_url")), cfg_get)
 
     # MFE/MAE 누적·종결분 확정 (2026-09-22 P1) — 루프 안에서 commit 하지 않은
     # UPDATE 를 여기서 한 번에 확정한다. 회차 후반 예외로 롤백되면 이 회차의

@@ -118,14 +118,112 @@ def report_due(conn, now: float, interval_sec: float, retry_sec: float,
 
 # ── 수집 ────────────────────────────────────────────────────────────
 
+def _run_watched(cmd: list, timeout_sec: float, db_path: str = None, popen=None,
+                 fetch_prices=None, price_runner=None, clock=time.time) -> dict:
+    """자식 프로세스(수집)를 돌리면서, 그동안 부모가 현재가를 확인한다 (2027-01-01).
+
+    종전엔 수집(약 10분)이 끝날 때까지 가격을 보지 않아, 그 사이 닿은 진입가는 다음
+    회차까지 알림이 밀렸다. 자식 종료를 interval 초씩 기다리며 그때마다 현재가 1콜 →
+    무장된 진입가에 닿았으면 정식 가격체크를 즉시 1회(최대 collect_watch_max_runs 회).
+    자식의 실패·시간초과는 종전 subprocess.run(check=True, timeout=…) 과 같은 예외로
+    올린다. 감시 쪽 실패는 전부 삼킨다(수집을 방해하지 않는다)."""
+    interval = settings.get("fast_watch_interval_sec") or 10
+    max_runs = settings.get("collect_watch_max_runs") or 0
+    db_path = db_path or settings.get("db_path")
+    env = dict(os.environ)
+    env["IZRUA_DB_BUSY_MS"] = str(settings.get("collect_watch_busy_timeout_ms") or 30000)
+    proc = (popen or subprocess.Popen)(cmd, cwd=str(REPO_ROOT), env=env)
+    out = {"ticks": 0, "runs": 0}
+    fired = set()
+    t0 = clock()
+    http_timeout = settings.get("http_timeout_sec")
+    if fetch_prices is None:
+        from monitor import upbit
+        fetch_prices = upbit.fetch_prices
+    runner = price_runner or (lambda: _fast_price_runner(env=env))
+    try:
+        while True:
+            try:
+                rc = proc.wait(timeout=interval)
+                break
+            except subprocess.TimeoutExpired:
+                pass
+            if clock() - t0 > timeout_sec:
+                proc.kill()
+                proc.wait()
+                raise subprocess.TimeoutExpired(cmd, timeout_sec)
+            if out["runs"] >= max_runs:
+                continue
+            out["ticks"] += 1
+            try:
+                hits = _fast_hits(db_path, fetch_prices, http_timeout) - fired
+                if not hits:
+                    continue
+                fired |= hits
+                out["runs"] += 1
+                logger.info("수집 중 감시: 진입가 도달 %d건 - 가격체크 즉시 실행", len(hits))
+                runner()
+            except BaseException as e:  # noqa: BLE001 - 보조 경로, 수집을 방해하지 않는다
+                if isinstance(e, (KeyboardInterrupt, SystemExit)):
+                    raise
+                logger.warning("수집 중 감시 실패(무시): %s: %s", type(e).__name__, e)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+    if out["ticks"]:
+        logger.info("수집 중 감시 종료: 확인 %d회 · 즉시 실행 %d회", out["ticks"], out["runs"])
+    if rc != 0:
+        raise subprocess.CalledProcessError(rc, cmd)
+    return out
+
+
 def _subprocess_collect(timeout_sec: float) -> None:
     """수집을 별도 프로세스로 실행. 실패/타임아웃은 예외로 올라온다."""
-    subprocess.run(
-        [sys.executable, str(REPO_ROOT / "scripts" / "run_collect.py")],
-        cwd=str(REPO_ROOT),
-        check=True,
-        timeout=timeout_sec,
-    )
+    cmd = [sys.executable, str(REPO_ROOT / "scripts" / "run_collect.py")]
+    if settings.get("collect_watch_enabled"):
+        _run_watched(cmd, timeout_sec)
+        return
+    subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout_sec)
+
+
+# ── 텔레그램 빠른 수집 (2027-01-01) ─────────────────────────────────────────
+# 전체 수집은 4시간마다라, 텔레그램 신호가 올라오고 그 사이 진입가에 닿으면 알림이
+# 없었다. 전체 수집이 없는 회차에 텔레그램 채널만 tg_fast_collect_interval_min 마다 읽는다.
+META_LAST_TG_COLLECT = "last_tg_collect_at"
+
+
+def _subprocess_tg_collect(timeout_sec: float) -> None:
+    _run_watched([sys.executable, str(REPO_ROOT / "scripts" / "run_collect.py"),
+                  "--telegram-only"], timeout_sec)
+
+
+def maybe_tg_collect(db_path: str, now: float, collect_status: str, runner=None) -> str:
+    """전체 수집이 없던 회차에 텔레그램만 수집. 반환 "skipped" | "ok" | "failed".
+    어떤 실패도 밖으로 던지지 않는다. 시도 시각을 먼저 기록해 실패해도 매 회차
+    두드리지 않는다(다음 시도는 interval 뒤)."""
+    try:
+        interval = float(settings.get("tg_fast_collect_interval_min") or 0) * 60
+        if interval <= 0 or collect_status != "skipped":
+            return "skipped"
+        with db.connect(db_path) as conn:
+            def _f(key):
+                try:
+                    return float(db.get_meta(conn, key) or 0)
+                except (TypeError, ValueError):
+                    return 0.0
+            last = max(_f(META_LAST_TG_COLLECT), _f(META_LAST_COLLECT))
+            if now - last < interval:
+                return "skipped"
+            db.set_meta(conn, META_LAST_TG_COLLECT, str(now))
+        t0 = time.time()
+        (runner or _subprocess_tg_collect)(float(settings.get("tg_fast_collect_timeout_sec") or 150))
+        logger.info("텔레그램 빠른 수집 성공(%.0f초)", time.time() - t0)
+        return "ok"
+    except BaseException as e:  # noqa: BLE001 - 보조 수집 실패가 회차를 죽이면 안 된다
+        if isinstance(e, (KeyboardInterrupt, SystemExit)):
+            raise
+        logger.warning("텔레그램 빠른 수집 실패(다음 주기에 재시도): %s: %s", type(e).__name__, e)
+        return "failed"
 
 
 def _mark(db_path: str, ok_key: str, fail_key: str, now: float, success: bool) -> None:
@@ -605,6 +703,27 @@ def _deadman_ping() -> None:
         logger.debug("데드맨 핑 실패(무시): %s", url)
 
 
+# ── 텔레그램 명령 (2027-01-01) ──────────────────────────────────────
+
+def maybe_process_commands(db_path: str, runner=None) -> str:
+    """쌓인 텔레그램 명령을 1회 처리(notify/commands.py). 반환 'off'|'ok'|'failed'.
+    시각은 회차 시작 시각이 아니라 지금 — 메시지 나이 판정과 무음 시간 안내가 벽시계 기준."""
+    if not settings.get("commands_enabled"):
+        return "off"
+    try:
+        if runner is None:
+            from notify import commands
+            runner = commands.process_commands
+        with db.connect(db_path) as conn:
+            runner(conn, time.time())
+        return "ok"
+    except BaseException as e:  # noqa: BLE001 - 보조 기능, 회차는 계속
+        if isinstance(e, (KeyboardInterrupt, SystemExit)):
+            raise
+        logger.warning("텔레그램 명령 처리 실패(무시): %s", type(e).__name__)
+        return "failed"
+
+
 # ── 회차 ────────────────────────────────────────────────────────────
 
 def _default_price_runner():
@@ -614,7 +733,8 @@ def _default_price_runner():
 
 def run_cycle(now: float = None, force_collect: bool = False, force_report: bool = False,
               collect_enabled: bool = True, report_enabled: bool = True,
-              collect_runner=None, price_runner=None, report_runner=None) -> dict:
+              collect_runner=None, price_runner=None, report_runner=None,
+              tg_collect_runner=None) -> dict:
     """1회차 = 가격체크 → (조건부 수집) → (조건부 주간 리포트). 반환 요약 dict.
 
     가격체크를 맨 앞에 두는 이유: 수집이 편입된 회차는 5~8분 걸리는데, 뒤에 두면
@@ -635,8 +755,18 @@ def run_cycle(now: float = None, force_collect: bool = False, force_report: bool
         logger.exception("가격체크 실패: %s", e)
         print(f"::error::가격체크 실패 - {type(e).__name__}")
 
+    # 텔레그램 명령(/대기·/제외·/상태·/무음) 확인 — 가격체크 직후에 둬서 수집이 편입된
+    # 긴 회차에서도 답이 늦지 않게 한다. 실패 격리(명령이 회차를 죽이면 안 된다).
+    commands_status = maybe_process_commands(db_path)
+
     collect_status = maybe_collect(db_path, now=now, force=force_collect,
                                    enabled=collect_enabled, collect_runner=collect_runner)
+    # 텔레그램 빠른 수집 — 운영 기본 경로(수집 러너 미주입)이거나 러너를 넣어 준 경우만.
+    # 수집 러너만 가짜로 넣는 기존 테스트가 실제 네트워크를 타지 않게 하기 위함.
+    tg_collect_status = "skipped"
+    if collect_enabled and (collect_runner is None or tg_collect_runner is not None):
+        tg_collect_status = maybe_tg_collect(db_path, now, collect_status,
+                                             runner=tg_collect_runner)
     # 수집 정체(last_collect_at staleness) 감시(과제3) — maybe_collect 직후에 둬서
     # 이번 회차의 갱신 결과를 바로 반영한 상태로 판정한다.
     collect_stale_status = maybe_alert_collect_stale(db_path, now=now)
@@ -688,11 +818,13 @@ def run_cycle(now: float = None, force_collect: bool = False, force_report: bool
                 price_status, collect_status, collect_stale_status, snapshot_status,
                 reverse_status, report_status, brief_status, time.time() - _t0)
     return {"price_check": price_status, "collect": collect_status,
+            "tg_collect": tg_collect_status,
             "collect_stale_alert": collect_stale_status,
             "author_snapshot": snapshot_status,
             "reverse_check": reverse_status,
             "weekly_report": report_status,
             "morning_brief": brief_status, "macro_prealert": macro_alert_status,
+            "commands": commands_status,
             "summary": price_summary}
 
 
@@ -702,14 +834,14 @@ def run_cycle(now: float = None, force_collect: bool = False, force_report: bool
 # 시간에 현재가(업비트 1콜)만 가볍게 확인하고, 무장된 레벨의 진입가에 닿은 순간 정식
 # 가격체크(run_once)를 한 번 더 돌린다. 판정·등급·발송은 전부 run_once 가 그대로 하므로
 # 알림 조건과 건수는 바뀌지 않는다 — 같은 알림이 더 일찍 나갈 뿐이다.
-def _fast_price_runner(timeout_sec: float = 150.0) -> None:
+def _fast_price_runner(timeout_sec: float = 150.0, env: dict = None) -> None:
     """정식 가격체크를 별도 프로세스로 1회 (모듈 전역 캐시·예외 격리)."""
     subprocess.run(
         [sys.executable, "-c",
          "import logging,sys;"
          "logging.basicConfig(level=logging.INFO,format='%(levelname)s %(name)s: %(message)s');"
          "from monitor.price_check import run_once;run_once()"],
-        cwd=str(REPO_ROOT), check=True, timeout=timeout_sec)
+        cwd=str(REPO_ROOT), check=True, timeout=timeout_sec, env=env)
 
 
 def _fast_hits(db_path: str, fetch_prices, timeout: float) -> set:
