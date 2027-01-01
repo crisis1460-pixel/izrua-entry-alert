@@ -1048,5 +1048,64 @@ telegram.send = _orig_send_rv
 settings.SETTINGS["db_path"] = TEST_DB
 os.remove(RS_DB)
 
+# ── FW: 빠른 감시 (2027-01-01) — 남는 시간에 현재가만 확인, 도달 즉시 가격체크 ──
+FW_DB = "cache/_test_cycle_fw.db"
+if os.path.exists(FW_DB):
+    os.remove(FW_DB)
+db.init_db(FW_DB)
+with db.connect(FW_DB) as _c:
+    for _i, (_sym, _e, _armed) in enumerate([("AAA", 1.0, 1), ("BBB", 2.0, 0), ("CCC", 3.0, 1)]):
+        _c.execute("INSERT INTO levels (signal_key, coin_symbol, ticker, direction, entry_usd, "
+                   "status, collected_at, armed) VALUES (?,?,?,?,?,?,?,?)",
+                   (f"fw{_i}", _sym, f"KRW-{_sym}", "long", _e, "watching", 1.0, _armed))
+    _c.commit()
+_fw_keep = {k: settings.SETTINGS.get(k) for k in
+            ("fast_watch_until_sec", "fast_watch_interval_sec", "fast_watch_max_runs")}
+settings.SETTINGS.update(fast_watch_until_sec=180, fast_watch_interval_sec=30, fast_watch_max_runs=3)
+
+
+def _fw_run(price_seq, **kw):
+    t = {"now": 20.0}   # 본 회차가 20초 걸렸다고 가정
+    calls = {"runs": 0, "fetch": 0}
+
+    def _sleep(sec):
+        t["now"] += sec
+
+    def _fetch(markets, timeout):
+        i = min(calls["fetch"], len(price_seq) - 1)
+        calls["fetch"] += 1
+        return dict(price_seq[i], **{"KRW-USDT": 1000.0})
+
+    def _runner():
+        calls["runs"] += 1
+        if kw.get("boom"):
+            raise RuntimeError("x")
+
+    out = run_cycle.fast_watch(FW_DB, 0.0, price_runner=_runner, fetch_prices=_fetch,
+                               sleep=_sleep, clock=lambda: t["now"])
+    return out, calls, t["now"]
+
+
+_above = {"KRW-AAA": 1100.0, "KRW-BBB": 1500.0, "KRW-CCC": 3300.0}
+_o, _c1, _end = _fw_run([_above])
+check("FW1 도달 없음 - 30초마다 확인만 하고 가격체크는 0회, 180초 안에 종료",
+      _o["runs"] == 0 and _c1["runs"] == 0 and _o["ticks"] == 5 and _end <= 180)
+_hitA = dict(_above, **{"KRW-AAA": 999.0})
+_o, _c1, _ = _fw_run([_above, _hitA, _hitA, _hitA, _hitA])
+check("FW2 무장 레벨이 진입가에 닿은 틱에 가격체크 1회 - 같은 레벨로 다시 깨우지 않음",
+      _o["runs"] == 1 and _c1["runs"] == 1)
+_o, _c1, _ = _fw_run([_above])   # BBB 는 1500 <= 2000 이지만 armed=0
+check("FW3 미무장 레벨(armed=0)은 진입가 아래여도 깨우지 않는다", _c1["runs"] == 0)
+_hitAC = dict(_hitA, **{"KRW-CCC": 2900.0})
+_o, _c1, _ = _fw_run([_hitA, _hitAC, _hitAC])
+check("FW4 다른 레벨이 새로 닿으면 한 번 더(레벨당 1회)", _c1["runs"] == 2)
+_o, _c1, _ = _fw_run([_hitA], boom=True)
+check("FW5 즉시 가격체크가 실패해도 예외를 던지지 않고 멈춘다", _c1["runs"] == 1 and _o["runs"] == 1)
+settings.SETTINGS["fast_watch_until_sec"] = 0
+_o, _c1, _ = _fw_run([_hitA])
+check("FW6 until=0 이면 기능 끔(요청 0건)", _c1["fetch"] == 0 and _o["ticks"] == 0)
+settings.SETTINGS.update(_fw_keep)
+os.remove(FW_DB)
+
 
 sys.exit(0 if ok else 1)

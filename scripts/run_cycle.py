@@ -696,6 +696,84 @@ def run_cycle(now: float = None, force_collect: bool = False, force_report: bool
             "summary": price_summary}
 
 
+# ── 빠른 감시 (2027-01-01 대표 요청: 터치→알림 3.3분(중앙값)이 너무 길다) ──────────
+# 원인은 코드가 아니라 **주기**였다: 외부 크론이 4분마다 한 번 디스패치하고 한 회차는
+# 30초 만에 끝나, 나머지 3분 반 동안 아무도 가격을 보지 않았다. 잡이 끝나기 전 남는
+# 시간에 현재가(업비트 1콜)만 가볍게 확인하고, 무장된 레벨의 진입가에 닿은 순간 정식
+# 가격체크(run_once)를 한 번 더 돌린다. 판정·등급·발송은 전부 run_once 가 그대로 하므로
+# 알림 조건과 건수는 바뀌지 않는다 — 같은 알림이 더 일찍 나갈 뿐이다.
+def _fast_price_runner(timeout_sec: float = 150.0) -> None:
+    """정식 가격체크를 별도 프로세스로 1회 (모듈 전역 캐시·예외 격리)."""
+    subprocess.run(
+        [sys.executable, "-c",
+         "import logging,sys;"
+         "logging.basicConfig(level=logging.INFO,format='%(levelname)s %(name)s: %(message)s');"
+         "from monitor.price_check import run_once;run_once()"],
+        cwd=str(REPO_ROOT), check=True, timeout=timeout_sec)
+
+
+def _fast_hits(db_path: str, fetch_prices, timeout: float) -> set:
+    """무장된 long 레벨 중 현재가가 진입가(USD×테더 환율) 이하인 레벨 id 집합."""
+    with db.connect(db_path) as conn:
+        levels = [lv for lv in db.get_active_levels(conn, direction="long")
+                  if lv.get("armed") and lv.get("ticker") and (lv.get("entry_usd") or 0) > 0]
+    if not levels:
+        return set()
+    markets = sorted({lv["ticker"] for lv in levels})
+    prices = fetch_prices(markets + ["KRW-USDT"], timeout)
+    usdt = prices.get("KRW-USDT")
+    if not usdt:
+        return set()
+    return {lv["id"] for lv in levels
+            if prices.get(lv["ticker"]) and prices[lv["ticker"]] <= lv["entry_usd"] * usdt}
+
+
+def fast_watch(db_path: str, started: float, price_runner=None, fetch_prices=None,
+               sleep=time.sleep, clock=time.time) -> dict:
+    """회차 본 작업 뒤, 잡 시작 후 fast_watch_until_sec 까지 interval 마다 현재가 확인.
+    새로 닿은 레벨이 있으면 정식 가격체크를 즉시 1회(잡당 최대 max_runs 회).
+    같은 레벨로는 한 잡에서 한 번만 깨운다 — run_once 가 등급·쿨다운으로 알림을 보류한
+    레벨을 30초마다 다시 돌리지 않기 위함. 어떤 실패도 밖으로 던지지 않는다."""
+    until = settings.get("fast_watch_until_sec") or 0
+    interval = settings.get("fast_watch_interval_sec") or 30
+    max_runs = settings.get("fast_watch_max_runs") or 0
+    out = {"ticks": 0, "runs": 0}
+    if until <= 0 or max_runs <= 0:
+        return out
+    if fetch_prices is None:
+        from monitor import upbit
+        fetch_prices = upbit.fetch_prices
+    runner = price_runner or _fast_price_runner
+    timeout = settings.get("http_timeout_sec")
+    fired = set()
+    while clock() - started + interval <= until and out["runs"] < max_runs:
+        sleep(interval)
+        out["ticks"] += 1
+        try:
+            hits = _fast_hits(db_path, fetch_prices, timeout) - fired
+        except BaseException as e:  # noqa: BLE001 - 보조 경로, 다음 틱에 다시 본다
+            if isinstance(e, (KeyboardInterrupt, SystemExit)):
+                raise
+            logger.warning("빠른 감시 조회 실패(무시): %s: %s", type(e).__name__, e)
+            continue
+        if not hits:
+            continue
+        fired |= hits
+        out["runs"] += 1
+        logger.info("빠른 감시: 진입가 도달 %d건 - 가격체크 즉시 실행", len(hits))
+        try:
+            runner()
+        except BaseException as e:  # noqa: BLE001
+            if isinstance(e, (KeyboardInterrupt, SystemExit)):
+                raise
+            logger.error("빠른 감시 가격체크 실패(다음 정규 회차가 처리): %s: %s",
+                         type(e).__name__, e)
+            print(f"::warning::빠른 감시 가격체크 실패 - {type(e).__name__}")
+            break
+    logger.info("빠른 감시 종료: 확인 %d회 · 즉시 실행 %d회", out["ticks"], out["runs"])
+    return out
+
+
 def _env_flag(name: str) -> bool:
     return os.getenv(name, "").strip().lower() in ("1", "true", "yes", "on")
 
@@ -711,6 +789,7 @@ def main(argv=None) -> int:
     ap.add_argument("--no-report", action="store_true", help="주간 리포트 금지")
     args = ap.parse_args(argv)
 
+    _started = time.time()
     result = run_cycle(
         force_collect=args.force_collect or _env_flag("FORCE_COLLECT"),
         force_report=args.force_report or _env_flag("FORCE_REPORT"),
@@ -719,6 +798,9 @@ def main(argv=None) -> int:
     )
     # 종료코드는 가격체크(=알림 파이프라인)만 반영한다. 수집/리포트 실패는 경고로 남기고
     # 잡을 성공 처리해야, 커밋백 단계가 정상 진행되고 알림이 멈추지 않는다.
+    # 빠른 감시는 수집이 없던(=짧게 끝난) 정상 회차에서만. 수집 회차는 이미 길다.
+    if result["price_check"] == "ok" and result["collect"] == "skipped":
+        fast_watch(settings.get("db_path"), _started)
     return 1 if result["price_check"] == "failed" else 0
 
 
