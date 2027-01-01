@@ -14,6 +14,7 @@ import re
 MAX_W = 32
 INDENT = "\u2003\u2002"
 _TAG = re.compile(r"<[^>]+>")
+_ATOM = re.compile(r"<[^>]+>|&(?:#\d+|#x[0-9a-fA-F]+|\w+);|.", re.S)
 
 
 def width(line: str) -> int:
@@ -53,7 +54,7 @@ def wrap(text: str, indent: str = INDENT, max_w: int = MAX_W) -> list:
             units.append(u)
             continue
         cur = ""                      # 폭보다 긴 한 덩어리(주소 등)만 글자 단위로 나눈다
-        for ch in u:
+        for ch in _ATOM.findall(u):   # 태그·&lt; 같은 표기는 중간에서 자르지 않는다(발송 오류 방지)
             if cur and width(cur + ch) > avail:
                 units.append(cur)
                 cur = ""

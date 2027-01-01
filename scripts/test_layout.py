@@ -47,15 +47,13 @@ def problems(text):
 URL = "https://x.com/a"
 COINS = ("XRP", "ZAMA", "1000SATS", "VIRTUAL12X")
 PRICES = (0.004771, 0.5123, 5.4, 31.28, 2071.4, 123456.0, 68_850_000.0, 168_850_000.0)
+# 목표가 도달 알림은 대표 지시로 종전 양식을 유지한다 — 여기서 검사하지 않는다.
 cases = []
 for c, p in itertools.product(COINS, PRICES):
     cases += [
         tg.render_second_entry_reply(c, p, p * 0.99, URL),
         tg.render_stall_reply(c, 3.5 * 86400, p * 1.2, p, URL),
         tg.render_cancel_reply(c, "채널", URL),
-        tg.render_tp_partial_alert(c, 1, 12, p * 1.1, p, URL, p * 3.2, True),
-        tg.render_tp_partial_alert(c, 1, 3, p, 0, URL, None, True),
-        tg.render_tp_partial_alert(c, 10, 10, p * 2.5, p, URL),
         tg.render_volume_spike_alert(c, 128.4, 12345.6, 96.1, p, 10, 12, [URL], p, 1.2345),
         tg.render_oi_spike_alert(c, 9.999e8, 1.2e10, 1100.3, p, [URL], -0.1234),
     ]
@@ -91,6 +89,13 @@ check("LAY-2 나뉜 줄에 고아 단어 없음", not orph, orph)
 check("LAY-3 나눠도 글자를 잃지 않음",
       all(" ".join(x.strip() for x in layout.wrap(s)) == s for s in S))
 check("LAY-4 32칸보다 긴 한 덩어리도 넘치지 않음", all(layout.width(x) <= 32 for x in layout.wrap("가" * 50 + " b")))
+
+_ent = layout.wrap("&lt;" * 40 + "&amp;" * 10)
+check("LAY-4b 특수문자 표기를 중간에서 자르지 않음",
+      all(not __import__("re").sub(r"&(?:lt|amp);", "", r.strip()) for r in _ent), _ent)
+check("LAY-4c 시세 정보 기준 유의 경보에는 원문 링크 없음(공지 번호가 있을 때만)",
+      "공지 원문" not in announcements.render_risk_alert("t", ["A"], 1, "warn20270101")
+      and "공지 원문" in announcements.render_risk_alert("t", ["A"], 1, 1234))
 
 # 명령 답장 전부 (임시 메모리 DB)
 import tempfile  # noqa: E402

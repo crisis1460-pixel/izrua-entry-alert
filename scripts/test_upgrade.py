@@ -144,6 +144,25 @@ r1 = price_check._tp_dispatch("x", "high", cfg.get, reply_to=555)
 r2 = price_check._tp_dispatch("x", "high", cfg.get, reply_to=None)
 check("UP-17 목표 도달은 터치 알림의 무음 답글", r1 == (True, 1) and sent == [("x", "low", 555)])
 check("UP-18 터치 알림이 없던 건은 종전대로 미발송", r2 == (True, 0) and len(sent) == 1)
+with db.connect(TEST_DB) as conn:
+    sent.clear()
+    d = [price_check._tp_dispatch("x", "high", cfg.get, reply_to=777, conn=conn, kind=k)
+         for k in ("tp1", "tp1", "tp2")]
+    _send0 = price_check.telegram.send
+    price_check.telegram.send = lambda *x, **k: None
+    f1 = price_check._tp_dispatch("x", "high", cfg.get, reply_to=777, conn=conn, kind="tp3")
+    price_check.telegram.send = _send0
+    f2 = price_check._tp_dispatch("x", "high", cfg.get, reply_to=777, conn=conn, kind="tp3")
+with db.connect(TEST_DB) as conn:
+    db.set_meta(conn, "muted_coins", '["ZZZ"]')
+    n0 = len(sent)
+    m1 = price_check._tp_dispatch("x", "high", cfg.get, reply_to=778, conn=conn, kind="tp1", coin="ZZZ")
+    m2 = price_check._tp_dispatch("x", "high", cfg.get, reply_to=778, conn=conn, kind="tp1", coin="YYY")
+    db.set_meta(conn, "muted_coins", "[]")
+check("UP-17d /제외 코인은 목표 답글도 끔(다른 코인은 그대로)", m1 == (True, 0) and m2 == (True, 1) and len(sent) == n0 + 1)
+sent.pop()
+check("UP-17b 묶음 알림: 같은 단계 목표 답글은 메시지당 1회", d == [(True, 1), (True, 0), (True, 1)] and len(sent) == 3)
+check("UP-17c 발송에 실패한 답글은 다시 시도", f1 == (False, 1) and f2 == (True, 1))
 cfg["tp_reply_enabled"] = False
 check("UP-19 스위치를 끄면 종전 동작", price_check._tp_dispatch("x", "high", cfg.get, reply_to=555) == (True, 0))
 
@@ -167,7 +186,7 @@ msgs = [tg.render_stall_reply("VIRTUAL", 3.5 * 86400, 1_482_000, 1_530_000, "htt
         tg.render_tp_partial_alert("SOL", 3, 3, 90_000, 82_300)]
 check("UP-21 답글 6종 모든 줄 32칸 이내", all(_w(m) <= 32 for m in msgs))
 check("UP-22 1차 목표 답글에 기준선(진입가) 한 줄, 손절가 없음",
-      "기준선: 진입가 1,530,000원" in msgs[3] and "손절" not in "".join(msgs))
+      "기준선:  진입가 1,530,000원" in msgs[3] and "손절" not in "".join(msgs))
 check("UP-23 횡보 답글 문구", "터치 후 3일 12시간 경과" in msgs[0] and "1차 목표 아직 미도달" in msgs[0])
 
 # ── 묶음 범위 ────────────────────────────────────────────────────────────────

@@ -1870,36 +1870,53 @@ def render_tp_partial_alert(coin: str, tp_n: int, tp_total: int,
     같은 형식의 출처 링크를 마지막 구분선 아래에 추가."""
     is_last = (tp_n >= tp_total)
     step_label = "🏁 최종목표 달성" if is_last else f"({tp_n}/{tp_total}단계)"
-    _has_entry = bool(entry_krw and entry_krw > 0)
-
-    def _vs(v):
-        return f"  진입가 대비 {(v - entry_krw) / entry_krw * 100:+.1f}%"
-
-    _hdr = f"<b>[TP{tp_n} 적중]</b> <b>{html.escape(coin)}</b>"
-    lines = [_SEP]
-    if _line_width(f"{_hdr} {step_label}") > _MAX_LINE_COLS:
-        lines += [_hdr, f"  {step_label}"]
+    if entry_krw and entry_krw > 0:
+        pct = (tp_krw - entry_krw) / entry_krw * 100
+        price_line = f"    달성가:  {_fmt_krw(tp_krw)}원  (진입 {pct:+.1f}%)"
     else:
-        lines.append(f"{_hdr} {step_label}")
-    # 가격과 등락률을 항상 두 줄로 — 줄마다 폭이 달라 어떤 건 한 줄, 어떤 건 두 줄이 되지 않게.
-    lines.append(f"  달성가: {_fmt_krw(tp_krw)}원")
-    if _has_entry:
-        lines.append(_vs(tp_krw))
+        price_line = f"    달성가:  {_fmt_krw(tp_krw)}원"
+    lines = [
+        _SEP,
+        f"✅ <b>[TP{tp_n} 적중]</b> <b>{html.escape(coin)}</b>  {step_label}",
+    ]
+    # 32칸을 넘으면 등락률을 다음 줄로 (2027-01-01 — 답글로 다시 켜면서 줄넘김 방지)
+    if _line_width(price_line) > _MAX_LINE_COLS and entry_krw and entry_krw > 0:
+        lines.append(f"    달성가:  {_fmt_krw(tp_krw)}원")
+        lines.append(f"    진입가 대비 {pct:+.1f}%")
+    else:
+        lines.append(price_line)
+    _hdr = lines[1]
+    if _line_width(_hdr) > _MAX_LINE_COLS:
+        lines[1] = f"✅ <b>[TP{tp_n} 적중]</b> <b>{html.escape(coin)}</b>"
+        lines.insert(2, f"    {step_label}")
     if not is_last:
-        lines.append(_SEP)
         if next_tp_krw is not None:
-            lines.append(f"  다음 목표: TP{tp_n + 1} {_fmt_krw(next_tp_krw)}원")
-            if _has_entry:
-                lines.append(_vs(next_tp_krw))
+            _n = _fmt_krw(next_tp_krw)
+            if entry_krw and entry_krw > 0:
+                _n_pct = (next_tp_krw - entry_krw) / entry_krw * 100
+                _tp_part = f"TP{tp_n + 1}  {_n}원  (진입 {_n_pct:+.1f}%)"
+            else:
+                _tp_part = f"TP{tp_n + 1}  {_n}원"
+            _single = f"    다음 목표:  {_tp_part}"
+            # 폰 화면 32칼럼에서 줄내림되는 케이스는 미리 2줄로 분리하고
+            # 두 번째 줄은 같은 4스페이스 들여쓰기로 정렬(사용자 요청).
+            if sum(_display_width(c) for c in _single) > _MAX_LINE_COLS:
+                lines.append("    다음 목표:")
+                # 둘째 줄도 32칸을 넘으면 등락률을 뺀다 (2027-01-01 — 큰 가격대)
+                if _line_width(f"    {_tp_part}") > _MAX_LINE_COLS:
+                    _tp_part = f"TP{tp_n + 1}  {_n}원"
+                lines.append(f"    {_tp_part}")
+            else:
+                lines.append(_single)
         else:
-            lines.append(f"  다음 목표: TP{tp_n + 1} 지켜보는 중")
+            lines.append(f"    다음 목표:  TP{tp_n + 1} 계속 모니터링 중")
         # 1차 목표 뒤 기준선 안내 (2027-01-01) — 손절가는 쓰지 않고 진입가만 알려 준다.
-        if breakeven and tp_n == 1 and _has_entry:
-            lines.append(f"  기준선: 진입가 {_fmt_krw(entry_krw)}원")
+        if breakeven and tp_n == 1 and entry_krw and entry_krw > 0:
+            lines.append(f"    기준선:  진입가 {_fmt_krw(entry_krw)}원")
     lines.append(_SEP)
     if post_url:
         lines.append(_source_line([post_url]))
-    return layout.hang(_finalize(lines))
+    return _finalize(lines)
 
 
 def render_volume_spike_alert(coin: str, multiplier: float,

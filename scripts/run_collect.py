@@ -600,7 +600,8 @@ def _handle_tg_cancel(conn, post: dict, symbol: str, channel: str) -> int:
     if n:
         logger.info("[tg] %s %s 작성자 취소 글 - 대기 진입가 %d건 만료", channel, symbol, n)
     url = post.get("url") or ""
-    if mids and url:
+    from notify import commands as _cmds
+    if mids and url and not _cmds.is_muted(conn, symbol):   # /제외 코인은 답글도 끈다
         try:
             seen = json.loads(db.get_meta(conn, _TG_CANCEL_SEEN_META, "[]") or "[]")
             if not isinstance(seen, list):

@@ -265,7 +265,7 @@ def _cmd_mute(conn, arg: str) -> str:
     muted.append(sym)
     db.set_meta(conn, META_MUTED, json.dumps(muted))
     warn = [] if _known_symbol(conn, sym) else ["지금 목록에 없는 코인입니다", "이름을 확인해 주세요"]
-    return layout.box("<b>터치 알림을 껐습니다</b>", [f"코인: {sym}", f"되돌리는 법: /해제 {sym}"], warn)
+    return layout.box("<b>이 코인 알림을 껐습니다</b>", [f"코인: {sym}", f"되돌리는 법: /해제 {sym}"], warn)
 
 
 def _cmd_unmute(conn, arg: str) -> str:

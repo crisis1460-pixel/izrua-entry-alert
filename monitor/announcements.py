@@ -324,7 +324,7 @@ def render_risk_alert(title: str, symbols: list, expired: int,
     else:
         result = "만료할 대기 레벨은 없습니다(이미 터치·종결된 건만 보유)."
     link = None
-    if notice_id is not None:
+    if notice_id is not None and str(notice_id).isdigit():   # "warn…"(시세 정보 기준)은 원문이 없다
         url = html.escape(_NOTICE_WEB_URL.format(id=notice_id), quote=True)
         link = f'<a href="{url}">공지 원문</a>'
     return layout.box("<b>[업비트 리스크 공지]</b>", [

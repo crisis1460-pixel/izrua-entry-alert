@@ -510,7 +510,8 @@ def _touch_sound_urgency(rep_grade, cfg_get) -> str:
         rep_grade or "D", cfg_get("alert_sound_min_grade")) else "low"
 
 
-def _tp_dispatch(text: str, urgency: str, cfg_get, reply_to: int = None) -> tuple:
+def _tp_dispatch(text: str, urgency: str, cfg_get, reply_to: int = None,
+                 conn=None, kind: str = None, coin: str = None) -> tuple:
     """TP 알림 발송 디스패치 (2026-09-13 A안). 반환 (성공여부, sent플래그).
 
     tp_alert_send_enabled=False 면 **telegram.send 만 생략**하고 (True, 0) 을
@@ -526,8 +527,26 @@ def _tp_dispatch(text: str, urgency: str, cfg_get, reply_to: int = None) -> tupl
     # 2027-01-01 대표 결정: 목표 도달을 터치 알림의 **무음 답글**로 붙인다. 터치 알림이
     # 없던 건(reply_to 없음)은 종전대로 발송하지 않는다.
     if cfg_get("tp_reply_enabled") and reply_to:
+        # 한 알림에 여러 글이 묶이면 글마다 같은 단계 답글이 붙는다 → 메시지당 단계별 1회만.
+        if conn is not None and kind:
+            if _reply_muted(conn, coin):
+                return True, 0
+            if not db.followup_claim(conn, reply_to, kind):
+                return True, 0
+            conn.commit()
+            if telegram.send(text, urgency="low", reply_to_message_id=reply_to):
+                return True, 1
+            db.followup_release(conn, reply_to, kind)
+            conn.commit()
+            return False, 1
         return bool(telegram.send(text, urgency="low", reply_to_message_id=reply_to)), 1
     return True, 0
+
+
+def _reply_muted(conn, coin) -> bool:
+    """대표가 /제외 로 끈 코인인가 — 답글도 함께 끈다(2027-01-01 대표 결정). 기록·판정은 그대로."""
+    from notify import commands   # 지연 import (순환 방지)
+    return commands.is_muted(conn, coin)
 
 
 def _followup_reply(conn, lv: dict, kind: str, text: str, cfg_get) -> bool:
@@ -535,7 +554,8 @@ def _followup_reply(conn, lv: dict, kind: str, text: str, cfg_get) -> bool:
     답글이 판정·종결·회차를 막으면 안 된다."""
     try:
         mid = db.get_touch_message_id(conn, lv["id"])
-        if not mid or not db.followup_claim(conn, mid, kind):
+        if not mid or _reply_muted(conn, lv.get("coin_symbol")) \
+                or not db.followup_claim(conn, mid, kind):
             return False
         conn.commit()          # 차례를 먼저 확정(회차 겹침에서 중복 발송 차단)
         if telegram.send(text, urgency="low", reply_to_message_id=mid):
@@ -1980,8 +2000,6 @@ def run_once(now: float | None = None) -> dict:
                             except Exception as e:  # noqa: BLE001
                                 logger.warning("[체크] %s touch msgid 저장 실패(무시): %s",
                                                coin, e)
-                        if touched:
-                            _record_touch_extra(conn, ids, coin, current, cfg_get)
                         # 표시된 판정 2종 로깅 (2026-08-07 자가검증) — 터치 본알림만.
                         # 발송 성공 직후에 기록해 "표시된 것만 기록" 불변식 유지.
                         # ma200_above (08-08): 내부 축적 전용 — 알림 무노출.
@@ -2247,6 +2265,11 @@ def run_once(now: float | None = None) -> dict:
                 # 발송·상태전이 즉시 확정 (2026-07-24 감사: 이후 크래시/타임아웃 시
                 # 롤백돼 같은 알림이 재발송되던 문제 방지)
                 conn.commit()
+                # 참고 값(빗썸 차이·청산 건수)은 외부 조회라 **확정 뒤에** 기록한다 — 앞에 두면
+                # 조회가 늦는 동안 발송 기록이 확정되지 않고 DB 도 잠긴다(2027-01-01 검토).
+                if touched and _alert_sent:
+                    _record_touch_extra(conn, ids, coin, current, cfg_get)
+                    conn.commit()
 
         # ── 적중 판정 (ACCURACY_DB_PLAN 1단계 — 조용한 누적, 표시·필터 무관) ──
         summary["resolved"] = _judge_outcomes(
@@ -2649,7 +2672,8 @@ def _judge_outcomes(conn, prices, usdt_krw, get_range, now, cfg_get, obs=None) -
                     # 2026-09-13 A안: 스위치 OFF 면 send 만 생략(= 성공 취급).
                     _ok, _sent_flag = _tp_dispatch(text, _touch_sound_urgency(
                         lv.get("touch_grade") or lv.get("grade"), cfg_get), cfg_get,
-                        reply_to=db.get_touch_message_id(conn, lv["id"]))
+                        reply_to=db.get_touch_message_id(conn, lv["id"]),
+                        conn=conn, kind=_kind_inter, coin=lv["coin_symbol"])
                     if _ok:
                         db.record_alert(conn, lv["coin_symbol"],
                                         _kind_inter, [lv["id"]], _tp_day, now,
@@ -2698,7 +2722,8 @@ def _judge_outcomes(conn, prices, usdt_krw, get_range, now, cfg_get, obs=None) -
                         # 2026-09-13 A안: 스위치 OFF 면 send 만 생략(= 성공 취급).
                         _ok2, _sent_flag2 = _tp_dispatch(text, _touch_sound_urgency(
                             lv.get("touch_grade") or lv.get("grade"), cfg_get), cfg_get,
-                            reply_to=db.get_touch_message_id(conn, lv["id"]))
+                            reply_to=db.get_touch_message_id(conn, lv["id"]),
+                            conn=conn, kind=_kind, coin=lv["coin_symbol"])
                         if _ok2:
                             db.record_alert(conn, lv["coin_symbol"],
                                             _kind, [lv["id"]], _tp_day, now,
