@@ -27,7 +27,7 @@ try:
 except Exception:
     pass
 
-from collector import coingecko, telegram_source, tradingview, watcher_stats
+from collector import coingecko, news_rank, telegram_source, tradingview, watcher_stats
 from collector.extractor import (judgment_window_hours, nonsetup_reason, parse_setup,
                                  parse_timeframe_hours)
 from collector.grading import calculate_grade_with_breakdown
@@ -966,6 +966,11 @@ def main() -> int:
             _collect_rss_news(conn, universe, timeout)
         except Exception as e:  # noqa: BLE001
             logger.warning("[rss] 뉴스 수집 실패(무시): %s", e)
+        # ── 시장 주요 뉴스 순위 (2027-01-01) — 알림의 📰 줄. 실패 격리 ──
+        try:
+            news_rank.refresh(conn, timeout)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("[뉴스순위] 갱신 실패(무시): %s", e)
         conn.commit()
         n_short_skipped = skip_counts.get("short", 0)
 

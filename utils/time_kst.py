@@ -9,6 +9,10 @@ def day_kst(now: float) -> str:
     return datetime.fromtimestamp(now, tz=KST).strftime("%Y-%m-%d")
 
 
+def hhmm_kst(ts: float) -> str:
+    return datetime.fromtimestamp(ts, tz=KST).strftime("%H:%M")
+
+
 def iso_to_epoch(s) -> float | None:
     """'2026-07-17T07:11:47+00:00' / '...Z' → epoch float. 실패 시 None."""
     if not isinstance(s, str) or not s:

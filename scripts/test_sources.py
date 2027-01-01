@@ -106,6 +106,10 @@ tradingview._get, tradingview.time.sleep = _orig_get, _orig_sleep
 # ── SRC-3: 언어판 라벨 ──
 t = to_english_labels("LONG BNT/USDT\nGiriş: 0,1895\nHedef 1: 0,1960\nZarar kes: 0,1800\nfiyat 95,500")
 check("SRC-3a 터키어 라벨·소수점 쉼표", "entry: 0.1895" in t and "target 1: 0.1960" in t and "stop loss: 0.1800" in t)
+check("SRC-3a2 0 으로 시작하는 세 자리 소수(0,125)·나열(0,19, 0,21)·문장 끝도 소수로",
+      to_english_labels("Hedef: 0,125") == "target: 0.125"
+      and to_english_labels("0,19, 0,21 ve 0,23.") == "0.19, 0.21 ve 0.23."
+      and to_english_labels("1,234,567") == "1,234,567")
 check("SRC-3b 천 단위 쉼표는 그대로", "95,500" in t)
 s3 = parse_setup(t, current_price=0.19)
 check("SRC-3c 터키어 글에서 진입가·목표가 추출", s3 and abs(s3["entry"] - 0.1895) < 1e-9 and s3.get("tp"))
@@ -131,6 +135,12 @@ for txt in ("#STRK 4H Update ✅\nTP1 ($0.0543-$0.0556) hit for a solid +25% mov
 for txt in (plain, card, "#PHA Bullish bias\n📥 Entry: $0.0232-$0.0258\n🎯 Targets: $0.0272 → $0.0289",
             "ETH LONG\nEntry: 1500\nTargets: 1600, 1700\nStop Loss: 1450"):
     check(f"SRC-4e 신호 글은 후기가 아니다: {txt[:20]}", not telegram_source.looks_like_result(txt))
+
+for txt in ("BTC long entry 100 take profit 120 stop 95", "ETH Long Signal ✅\nEntry: 1500\nTarget: 1600",
+            "SOL LONG | Take Profits: 70, 80\nEntry 60"):
+    check(f"SRC-4f 목표가 라벨·✅ 가 있는 신호를 후기로 버리지 않는다: {txt[:22]!r}",
+          not telegram_source.looks_like_result(txt))
+check("SRC-4g 진입가 없는 ✅ 글은 여전히 후기", telegram_source.looks_like_result("VTHO TP1 ✅"))
 
 # ── SRC-5: 사후 게시(신호 뒤 30분 안에 달성 글) 거르기 + 팔로워 하한 ──
 import run_collect  # noqa: E402

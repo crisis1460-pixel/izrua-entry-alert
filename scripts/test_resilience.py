@@ -109,6 +109,7 @@ from config import settings
 # ARM7~ 이 meta.arming_since 를 직접 심어 검증한다.
 # 전체 글 피드는 실제 TradingView 를 때리므로 여기선 끈다(검증은 test_sources.py)
 settings.SETTINGS["tv_feed_enabled"] = False
+settings.SETTINGS["news_rank_enabled"] = False     # 실제 RSS 19곳 조회 방지(검증은 test_alert_v4.py)
 settings.SETTINGS["telegram_source_sleep_sec"] = 0   # 채널 간 대기만 생략(응답은 목)
 settings.SETTINGS["watch_arming_since_ts"] = 9e12
 

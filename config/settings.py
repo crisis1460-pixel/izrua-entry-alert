@@ -227,11 +227,44 @@ SETTINGS = {
     # 피드. 하류는 텔레그램 뉴스와 같은 news_brief 게이트·상한(채널=피드 이름 단위).
     "rss_news_enabled": True,
     "rss_news_feeds": [
-        ["CoinDesk", "https://www.coindesk.com/arc/outboundfeeds/rss/"],
+        # 2027-01-01: 사이트 피드가 429 로 막혀(CoinDesk 기사 0건) 같은 내용의 FeedBurner 주소로 교체
+        ["CoinDesk", "https://feeds.feedburner.com/CoinDesk"],
         ["Cointelegraph", "https://cointelegraph.com/rss"],
         ["Decrypt", "https://decrypt.co/feed"],
     ],
     "rss_news_max_items": 30,     # 피드당 최신순 상한
+
+    # ── 알림 양식 v4 (2027-01-01 대표 승인) ──────────────────────────────────
+    # 작성자 2줄(팔로워·봇 기록), 현재가 줄에 터치 시각, 52주 5줄→1줄, 200일선·추세 줄,
+    # 소셜·비트 점유율 줄 대신 시장 주요 뉴스 1줄. False 면 종전 양식 그대로.
+    "alert_format_v4": True,
+    # 시장 주요 뉴스: 여러 매체가 함께 다룬 사건 1건(collector/news_rank.py). 수집 회차마다 갱신.
+    "news_rank_enabled": True,
+    "news_rank_window_hours": 24,    # 이 시간 안의 기사만 센다
+    "news_rank_min_outlets": 3,      # 서로 다른 매체가 이보다 적으면 뉴스 줄 생략
+    "news_rank_fresh_hours": 9,      # 저장값이 이보다 오래되면 생략(수집 4h 주기 × 2회 + 여유)
+    # [매체, 언어, RSS]. 같은 회사의 한글판은 매체명을 같게 둬 두 번 세지 않는다.
+    "news_rank_feeds": [
+        ["CoinDesk", "en", "https://feeds.feedburner.com/CoinDesk"],
+        ["Cointelegraph", "en", "https://cointelegraph.com/rss"],
+        ["Cointelegraph", "ko", "https://kr.cointelegraph.com/rss"],
+        ["Decrypt", "en", "https://decrypt.co/feed"],
+        ["The Block", "en", "https://www.theblock.co/rss.xml"],
+        ["CryptoSlate", "en", "https://cryptoslate.com/feed/"],
+        ["Cryptonews", "en", "https://cryptonews.com/news/feed/"],
+        ["BeInCrypto", "en", "https://beincrypto.com/feed/"],
+        ["U.Today", "en", "https://u.today/rss"],
+        ["CryptoPotato", "en", "https://cryptopotato.com/feed/"],
+        ["AMBCrypto", "en", "https://ambcrypto.com/feed/"],
+        ["Bitcoin.com", "en", "https://news.bitcoin.com/feed/"],
+        ["The Defiant", "en", "https://thedefiant.io/api/feed"],
+        ["CoinGape", "en", "https://coingape.com/feed/"],
+        ["CryptoDaily", "en", "https://cryptodaily.co.uk/feed"],
+        ["TokenPost", "ko", "https://www.tokenpost.kr/rss"],
+        ["Blockmedia", "ko", "https://www.blockmedia.co.kr/feed"],
+        ["Bloomingbit", "ko", "https://bloomingbit.io/rss.xml"],
+        ["CoinReaders", "ko", "https://www.coinreaders.com/rss/rss_news.php"],
+    ],
 
     # 알림 트리거
     "preview_band_pct": 1.0,             # entry 대비 이 % 이내 접근 시 예고

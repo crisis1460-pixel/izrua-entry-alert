@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from analytics import clustering, ranking  # 순수 수학 모듈 (프로젝트 import 0 — 순환 없음)
-from collector import watcher_stats
+from collector import news_rank, watcher_stats
 from config import settings
 from monitor import announcements, binance, upbit
 from notify import telegram
@@ -1528,6 +1528,8 @@ def run_once(now: float | None = None) -> dict:
                             lv["author_self_neff_r"] = _met["neff_r"]
                             lv["author_self_e_lb"] = _met["e_lb"]
                             lv["author_rank_min_neff"] = cfg_get("rank_min_neff")
+                        # 알림 양식 v4: 손절가 없이도 세는 1차 목표 도달 기록
+                        rep["author_tp1"] = db.get_author_tp1_record(conn, rep.get("author"))
                         # 대표 저자 평균 보유기간 주입 (표본 3건↑일 때만 표시)
                         _hold = db.get_author_avg_holding_days(conn, rep.get("author"))
                         if _hold is not None:
@@ -1787,7 +1789,21 @@ def run_once(now: float | None = None) -> dict:
                         _snap_alt_breadth = _alt_breadth()
                     except Exception:  # noqa: BLE001
                         _snap_alt_breadth = None
+                    # 알림 양식 v4: 대표 글의 진입가에 처음 닿은 시각(아래 touched_at 과 같은 기준)
+                    _touch_at = None
+                    if touched and rep.get("entry_usd"):
+                        _e = rep["entry_usd"] * usdt_krw
+                        _touch_at = next((min(c[1], now) for c in candles or []
+                                          if c[0] >= _arm_floor(rep) and c[3] <= _e), now)
+                    try:
+                        _top_news = news_rank.top_news(conn, now)
+                    except Exception as e:  # noqa: BLE001
+                        logger.warning("[체크] 주요 뉴스 조회 실패(무시): %s", e)
+                        _top_news = None
                     _items = {
+                        "touch_at": _touch_at,
+                        "ma200_above": _snap_ma200_above,
+                        "top_news": _top_news,
                         "alt_breadth": _snap_alt_breadth,
                         "rvol_d20": (_snap_daily or {}).get("rvol_d20"),
                         "low30_pct": (_snap_daily or {}).get("low30_pct"),

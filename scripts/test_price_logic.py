@@ -62,6 +62,9 @@ settings.SETTINGS["grade_touch_delay_enabled"] = False
 # 2027-01-01 팔로워 하한 중립화 — 픽스처 다수가 followers=1·10 이라 억제 사유가 바뀐다.
 # 하한 자체는 아래 FF* 블록이 30 으로 켜고 검증한다.
 settings.SETTINGS["collect_min_followers"] = 0
+# 2027-01-01 알림 양식 v4 — 이 파일의 렌더 검증은 종전 양식(롤백 경로) 기준이다.
+# 새 양식은 test_alert_v4.py 와 골든셋, 아래 V4R* 블록이 검증한다.
+settings.SETTINGS["alert_format_v4"] = False
 if os.path.exists(TEST_DB):
     os.remove(TEST_DB)
 # 발송 원장(2026-07-28)은 DB 밖 파일이라 DB 를 지워도 남는다 — 안 지우면 직전
@@ -1074,6 +1077,24 @@ _ff_add("FFD", 5.0, "GoodD", 500, 62)
 _ffm = _ff_run(4.995, 40)
 check("FF4 같은 진입가에 정상 작성자가 있으면 그 글이 대표로 발송",
       len(_ffm) == 1 and "GoodD" in _ffm[0])
+# V4R: run_once 가 새 양식의 입력(터치 시각·봇 기록·주요 뉴스)을 실제로 채우는가
+import json as _json_v4
+from collector import news_rank as _nr_v4
+settings.SETTINGS["alert_format_v4"] = True
+with db.connect(_FF_DB) as conn:
+    db.set_meta(conn, _nr_v4.META_KEY, _json_v4.dumps({"at": now, "items": [
+        {"label": "릴레이 해킹", "outlets": 5, "url": "https://ex.com/a", "at": now}]}))
+_ff_add("FFE", 5.0, "GoodD", 500, 62)
+_t_hit = now - 180
+fake["candles"] = [(_t_hit - 60, _t_hit, 5.1 * USDT_KRW, 4.99 * USDT_KRW),
+                   (now - 120, now - 60, 5.1 * USDT_KRW, 4.98 * USDT_KRW)]
+_v4m = _ff_run(5.02, 50)
+fake["candles"] = None
+from utils.time_kst import hhmm_kst as _hhmm_v4
+check("V4R1 현재가 줄에 처음 닿은 캔들 시각", len(_v4m) == 1 and f"· {_hhmm_v4(_t_hit)} 터치" in _v4m[0])
+check("V4R2 확정 기록이 없으면 워쳐 적중률(12건)로 대신", len(_v4m) == 1 and "📊 워쳐 적중률: 70% (12건)" in _v4m[0])
+check("V4R3 저장된 주요 뉴스가 알림에 실린다", len(_v4m) == 1 and "릴레이 해킹</a> · 5곳" in _v4m[0])
+settings.SETTINGS["alert_format_v4"] = False
 settings.SETTINGS["db_path"] = TEST_DB
 settings.SETTINGS["collect_min_followers"] = 0
 for _p in (_FF_DB, _alert_ledger.ledger_path(_FF_DB)):

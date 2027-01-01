@@ -1999,6 +1999,27 @@ def get_author_self_stats(conn, author: str) -> dict:
             "tp_hits": row["th"] or 0, "tp_closed": row["tc"] or 0}
 
 
+def get_author_tp1_record(conn, author: Optional[str]) -> dict:
+    """알림 '📒 봇 기록' 줄 (2027-01-01 대표 결정: 손절가가 없어도 성적에 넣고 건수로 표시).
+
+    closed = 실제로 진입가에 닿은 뒤 결과가 확정된 글 수, reached = 그중 1차 목표에 닿은 수.
+    손절·만료로 끝났어도 그 전에 1차 목표에 닿았으면(best_tp_hit) 도달로 센다.
+    seen = 수집된 글 수(처음 보는 작성자인지 구분용)."""
+    if not author:
+        return {"closed": 0, "reached": 0, "seen": 0}
+    r = conn.execute(
+        """SELECT COUNT(*) AS seen,
+             SUM(CASE WHEN touched_at IS NOT NULL AND """ + NOT_STALE + """
+                       AND outcome IN ('hit','miss','timeboxed_win','timeboxed_loss')
+                      THEN 1 ELSE 0 END) AS closed,
+             SUM(CASE WHEN touched_at IS NOT NULL AND """ + NOT_STALE + """
+                       AND outcome IN ('hit','miss','timeboxed_win','timeboxed_loss')
+                       AND (outcome='hit' OR COALESCE(best_tp_hit,0) >= 1)
+                      THEN 1 ELSE 0 END) AS reached
+           FROM levels WHERE author=?""", (author,)).fetchone()
+    return {"closed": r["closed"] or 0, "reached": r["reached"] or 0, "seen": r["seen"] or 0}
+
+
 def get_author_avg_holding_days(conn, author: str) -> Optional[float]:
     """터치→종결 평균 보유 기간(일). 종결 표본 3건 미만이면 None."""
     if not author:

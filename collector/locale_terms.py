@@ -26,8 +26,9 @@ _TERMS = [
 ]
 _COMPILED = [(re.compile(r"(?<!\w)(?:" + p + r")(?!\w)", re.I | re.U), r) for p, r in _TERMS]
 # 터키어·러시아어 글의 소수점 쉼표: "0,1895" → "0.1895". 천 단위 쉼표("95,500")는
-# 소수부가 정확히 3자리라 건드리지 않는다.
-_DEC_COMMA = re.compile(r"(?<![\d.,])(\d{1,6}),(\d{1,2}|\d{4,8})(?![\d.,])")
+# 소수부가 정확히 3자리라 건드리지 않는다. 단 "0,125" 처럼 0 으로 시작하면 늘 소수다.
+# 뒤따르는 쉼표·마침표는 숫자가 이어질 때만 막는다("0,19, 0,21" · "0,19." 는 변환).
+_DEC_COMMA = re.compile(r"(?<![\d.,])(0,\d{1,10}|\d{1,6},(?:\d{1,2}|\d{4,8}))(?!\d|[.,]\d)")
 
 
 def to_english_labels(text: str) -> str:
@@ -36,4 +37,4 @@ def to_english_labels(text: str) -> str:
     out = text
     for pat, rep in _COMPILED:
         out = pat.sub(rep, out)
-    return _DEC_COMMA.sub(r"\1.\2", out)
+    return _DEC_COMMA.sub(lambda m: m.group(1).replace(",", "."), out)

@@ -449,8 +449,10 @@ _LABEL_DASH = re.compile(
 # 지난 거래 후기: "#STRK 4H Update ✅ TP1 hit … from our $0.0460-$0.0485 buy zone" 같은 글은
 # 진입·목표 숫자를 다 갖고 있어 타점으로 잘못 읽힌다(실측 2건).
 _RESULT_HEAD = re.compile(
-    r"✅|\bupdate\b|\bdone\b|\bsmashed\b|\bplayed\b|\bhit\b|\bbooked?\b|\bprofits?\b|\bgain\b",
+    r"\bupdate\b|\bdone\b|\bsmashed\b|\bplayed\b|\bhit\b|\bbooked?\b|\bprofits?\b|\bgain\b",
     re.I)
+_TP_LABEL = re.compile(r"\btake[\s-]*profits?\b", re.I)
+_ENTRY_LABEL = re.compile(r"\b(?:entry|entries|buy\s+(?:from|at|zone|between)|buy)\b\s*\d?\s*[:@\-–]?\s*\$?\d", re.I)
 _RESULT_BODY = re.compile(
     r"\bworked\s+out\b|\bfrom\s+our\b[^.\n]{0,40}\b(?:buy|entry|call)\b"
     r"|\bTP\s*\d?\s*(?:\([^)\n]*\)\s*)?hit\b|\btarget\s+done\b", re.I)
@@ -468,7 +470,11 @@ def looks_like_result(text: str) -> bool:
     """지난 거래 결과·후기 글인가(첫 줄의 결과 어휘, 또는 본문의 후기 문형)."""
     if not text:
         return False
-    head = text.strip().split("\n", 1)[0]
+    # "take profit 120" 은 결과가 아니라 목표가 라벨이다 — 첫 줄에 타점을 다 적는 신호를
+    # 후기로 버리던 문제(2027-01-01 디버깅). ✅ 도 진입가 라벨이 없는 글에서만 결과로 본다.
+    head = _TP_LABEL.sub(" ", text.strip().split("\n", 1)[0])
+    if "✅" in head and not _ENTRY_LABEL.search(text):
+        return True
     return bool(_RESULT_HEAD.search(head) or _RESULT_BODY.search(text))
 
 

@@ -63,6 +63,8 @@ from storage import db
 # (운영 기본값 09-27 10:48 KST 는 "수집=지금−Nh" 픽스처를 실행 시각에 따라 신규/레거시로 뒤바꾼다).
 from config import settings as _cfg_arm  # noqa: E402
 _cfg_arm.SETTINGS["watch_arming_since_ts"] = 9e12
+# 이 파일의 알림 렌더 검증은 종전 양식(롤백 경로) 기준 — 새 양식은 test_alert_v4.py 가 맡는다.
+_cfg_arm.SETTINGS["alert_format_v4"] = False
 # 뉴스 신선도 기준(news_max_age_hours=48, 09-27)도 이 파일에선 끈다 — 여기 뉴스 픽스처는
 # 순위·렌더 검증용 절대 시각(09-10~09-27)이라 실행일에 따라 전부 "오래된 글"이 된다.
 # 신선도 규칙 자체는 test_morning_brief NEWS-AGE1~4 가 검증한다.

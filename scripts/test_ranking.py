@@ -10,6 +10,9 @@ try:
 except Exception:
     pass
 
+from config import settings as _cfg_v4
+# 아래 작성자 줄 검증은 종전 양식(롤백 경로) 기준 — 새 양식은 test_alert_v4.py
+_cfg_v4.SETTINGS["alert_format_v4"] = False
 from analytics import distribution, ranking
 from storage import db
 

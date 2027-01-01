@@ -38,6 +38,7 @@ import requests
 
 from analytics import calibration, ranking, weekly
 from config import settings
+from utils import time_kst
 
 logger = logging.getLogger("alert.telegram")
 
@@ -601,6 +602,53 @@ def _author_block(rep: dict) -> list:
     return lines
 
 
+def _fit_line(cands: list) -> str:
+    """32칼럼 안에 들어가는 첫 후보. 없으면 마지막(가장 짧은) 후보."""
+    return next((c for c in cands if _line_width(c) <= _MAX_LINE_COLS), cands[-1])
+
+
+def _author_block_v4(rep: dict) -> list:
+    """알림 양식 v4 작성자 2줄 — '✍️ @이름 · 팔로워 N' / '📒 봇 기록: n건 중 m건 목표 도달'.
+    봇 기록은 손절가 유무와 무관하게 센 1차 목표 도달 건수(db.get_author_tp1_record).
+    결과가 확정된 글이 없으면 워쳐 적중률(표본 10건 이상) → 처음 수집/집계 중 순."""
+    head = f"✍️ @{html.escape(rep.get('author') or '?')}"
+    fw = _fmt_followers(rep.get("author_followers"))
+    if fw:
+        tails = [f" · 팔로워 {fw}", f" · {fw}명"]
+    elif rep.get("source") == "telegram":
+        tails = [" · 텔레그램 채널", " · 텔레그램"]
+    else:
+        tails = []
+    lines = [_fit_line([head + t for t in tails] + [head])]
+    rec = rep.get("author_tp1") or {}
+    n, m = rec.get("closed") or 0, rec.get("reached") or 0
+    rate, cnt = rep.get("author_hit_rate"), rep.get("author_hit_count") or 0
+    if n:
+        lines.append(_fit_line([f"📒 봇 기록: {n}건 중 {m}건 목표 도달",
+                                f"📒 봇 기록: {n}건 중 {m}건 목표도달",
+                                f"📒 봇 기록: {n}건 중 {m}건 도달"]))
+    elif rate is not None and cnt >= _WATCHER_HIT_MIN_N:
+        lines.append(f"📊 워쳐 적중률: {rate * 100:.0f}% ({cnt}건)")
+    elif (rec.get("seen") or 0) > 1:
+        lines.append("📒 봇 기록: 아직 결과 없음")
+    else:
+        lines.append("📒 봇 기록: 처음 수집")
+    return lines
+
+
+def _news_line(news: Optional[dict]) -> Optional[str]:
+    """'📰 릴레이 해킹 · 8곳' — 문구에 기사 링크. 32칼럼을 넘으면 싣지 않는다(문장 중간 잘림 방지)."""
+    if not news or not news.get("label") or not news.get("outlets"):
+        return None
+    label, tail = html.escape(news["label"]), f" · {news['outlets']}곳"
+    if _line_width(f"📰 {news['label']}{tail}") > _MAX_LINE_COLS:
+        return None
+    url = str(news.get("url") or "")
+    if url.startswith(("http://", "https://")):
+        label = f'<a href="{html.escape(url, quote=True)}">{label}</a>'
+    return f"📰 {label}{tail}"
+
+
 # ── 알림 항목 v3 (2026-09-27 대표 최종 확정) ──────────────────────────────
 # ① 항목별 표시 스위치(settings.alert_show_*) — 데이터 수집·등급·DB 기록은 스위치와
 #    무관하게 유지되고 렌더 표시만 가른다. 설정 키가 없으면(구 설정·스텁) default.
@@ -792,7 +840,12 @@ def format_low30(pct) -> Optional[str]:
         return None
     shown = round(pct)
     lo, hi = _cfg("alert_low30_favor_band", (5.0, 15.0))
-    verdict = _band(shown, lo, hi, V_WAIT, V_FAVOR, "추격 " + V_CAUTION)
+    if _show("alert_format_v4", False):
+        # v4 재보정(2026-09-28~12-31 확정 131건): +5% 미만은 30건 중 1건만 수익, +5~15% 는 38건 중
+        # 7건, +15% 이상은 63건 중 19건 — 종전 '매수 우호'·'추격 주의' 는 결과와 반대였다.
+        verdict = V_CAUTION if shown < lo else V_WAIT
+    else:
+        verdict = _band(shown, lo, hi, V_WAIT, V_FAVOR, "추격 " + V_CAUTION)
     line = f"📏 30일 저점: {shown:+d}% · {verdict}"
     # v3c: 4자리+ % (오염 캔들 등 극단값)로 32칼럼을 넘으면 값을 '+999%↑'로 상한 표기.
     if _line_width(line) > _MAX_LINE_COLS:
@@ -917,6 +970,7 @@ def render_alert(kind: str, coin_symbol: str, cluster: list, current_krw: float,
     low30_pct, upbit_warning(경보 코드 list|None), post_move_pct, alt_breadth(%),
     social({"bull_ratio","n"} — 주면 stwits_* 인자보다 우선). 키 없으면 줄 생략."""
     items = items or {}
+    v4 = _show("alert_format_v4", False)
     if rep is None:
         rep = max(cluster, key=lambda l: l.get("score") or 0)
     current_usd = (current_krw / usdt_krw) if (current_krw and usdt_krw) else None
@@ -960,13 +1014,13 @@ def render_alert(kind: str, coin_symbol: str, cluster: list, current_krw: float,
     # 같은 n_eff≥5 — 배지 표본(전 종결)의 유효표본 author_self_neff 기준. 승만 보이고
     # 패는 가려지는 소표본 배지를 막는다.
     _tp_hits = rep.get("author_self_tp_hits") or 0
-    if _tp_hits >= 1 and (rep.get("author_self_neff") or 0.0) >= _SELF_STATS_MIN_N:
+    if not v4 and _tp_hits >= 1 and (rep.get("author_self_neff") or 0.0) >= _SELF_STATS_MIN_N:
         # 2026-09-28 대표 승인: 종결 건수를 분모로 병기("94/160회") — 분자만 보이면 SL 미기재
         # 작성자(🏹 승률 줄이 가려짐)가 백전백승처럼 읽혔다. 분모 미주입(구 경로)이면 종전 표기.
         _tp_closed = rep.get("author_self_tp_closed") or 0
         lines.append(f"🏅 TP도달: {_tp_hits}/{_tp_closed}회" if _tp_closed >= _tp_hits
                      else f"🏅 TP도달: {_tp_hits}회")
-    lines.extend(_author_block(rep))
+    lines.extend(_author_block_v4(rep) if v4 else _author_block(rep))
     lines.append(_SEP)
 
     # ── 타점 (워쳐식 복귀 + 원화 단독 표기, 2026-07-23 사용자 최종 확정:
@@ -982,7 +1036,10 @@ def render_alert(kind: str, coin_symbol: str, cluster: list, current_krw: float,
     # 넘김 경로 없음). R:R 행은 삭제(사용자가 직접 판단) — 그 자리에 거래대금 순위.
     lines.append("타점")
     if current_usd and _krw(current_usd):
-        lines.append(_fit_price(f"  현재: {_krw(current_usd)}원", []))
+        _tat = items.get("touch_at") if v4 else None
+        _hhmm = (time_kst.hhmm_kst(_tat) if _tat else None)
+        lines.append(_fit_price(f"  현재: {_krw(current_usd)}원",
+                                [f" · {_hhmm} 터치"] if _hhmm else []))
     # 대표 **자신의** 진입가 (2026-09-27 S2 D3/T9). 목표 %·이탈 병기의 기준.
     # 종전엔 클러스터 상단(hi)이라 대표의 TP 를 다른 멤버 진입가로 나눴다.
     own_entry = rep.get("entry_usd") or entry_rep
@@ -1045,7 +1102,7 @@ def render_alert(kind: str, coin_symbol: str, cluster: list, current_krw: float,
             # 한 줄 병합 옵션 (2026-09-27 v3, 스위치 기본 OFF — 대표 결정 대기):
             # 보고서 §2 의 4인 합의 문구 '📍 52주 위치 23% · 고가 -53%'. 5줄 → 1줄.
             # 대표 원칙('새 양식은 최악 조건에서도 행 수가 줄어야')을 켜기 하나로 충족.
-            if _show("alert_week52_compact", False):
+            if v4 or _show("alert_week52_compact", False):
                 if high52 > low52:
                     pos = max(0, min(100, (current_krw - low52) / (high52 - low52) * 100))
                     lines.append(f"📍 {blk} 위치 {pos:.0f}% · 고가 {from_high:+.0f}%")
@@ -1106,7 +1163,7 @@ def render_alert(kind: str, coin_symbol: str, cluster: list, current_krw: float,
     _social = items.get("social")
     if _social is None and stwits_bullish_ratio is not None:
         _social = {"bull_ratio": stwits_bullish_ratio, "n": stwits_n}
-    _soc = format_social(_social)
+    _soc = None if v4 else format_social(_social)
     if _soc:
         risk_badges.append(_soc)
 
@@ -1114,6 +1171,12 @@ def render_alert(kind: str, coin_symbol: str, cluster: list, current_krw: float,
     # 2026-09-27 S2 D9: ADX 에는 방향이 없는데 📈 가 상승을 암시해 '하락세'와
     # 같이 뜨는 모순(14/150)이 났다 — 방향 중립 아이콘·문구로 교체. 방향이 없으니
     # v3 판정도 붙이지 않는다.
+    # v4: 200일선·약한 추세는 값만 적고 판정은 붙이지 않는다 — 확정 결과가 기간마다 뒤집혔다
+    # (200일선 아래 1차 목표 도달 9/27 이전 48% vs 위 36%, 이후 21% vs 33%. 추세도 이전엔 차이 없음).
+    if v4 and items.get("ma200_above") is not None:
+        info_badges.append(f"📈 200일선: {'위' if items['ma200_above'] else '아래'}")
+    if v4 and adx14 is not None and adx14 < 25:
+        info_badges.append(f"〰️ 추세: 약함 (ADX {adx14:.0f})")
     if adx14 is not None and adx14 >= 25:
         info_badges.append(f"〰️ 추세: 강함 (ADX {adx14:.0f})")
 
@@ -1224,7 +1287,7 @@ def render_alert(kind: str, coin_symbol: str, cluster: list, current_krw: float,
         # 비트 점유율: 유지(대표 확정) — 판정 근거 없음 → 판정 미부착.
         # 알트 상승 비율(2026-09-27 대표 확정): 새 줄 없이 이 줄 끝에 붙인다 — 판정 꼬리표
         # 없음(시장 전체 지표는 기간 교란). 32칼럼 넘으면 '알트↑55%' 로 축약, 값 없으면 생략.
-        if btc_d is not None and _show("alert_show_btc_dom", True):
+        if btc_d is not None and not v4 and _show("alert_show_btc_dom", True):
             _ab = (items.get("alt_breadth")
                    if _show("alert_show_alt_breadth", True) else None)
             mkt.append(format_btc_dom(btc_d, _ab))
@@ -1239,6 +1302,10 @@ def render_alert(kind: str, coin_symbol: str, cluster: list, current_krw: float,
             _fl = format_fng(fng)
             if _fl:
                 mkt.append(_fl)
+    if v4:
+        _nl = _news_line(items.get("top_news"))
+        if _nl:
+            mkt.append(_nl)
     if mkt:
         lines.append(_SEP)
         lines.extend(mkt)
