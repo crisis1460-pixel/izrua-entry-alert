@@ -638,7 +638,7 @@ def _author_block_v4(rep: dict) -> list:
 
 def _news_line(news: Optional[dict]) -> Optional[str]:
     """'📰 릴레이 해킹 · 8곳' — 문구에 기사 링크. 32칼럼을 넘으면 싣지 않는다(문장 중간 잘림 방지)."""
-    if not news or not news.get("label") or not news.get("outlets"):
+    if not isinstance(news, dict) or not news.get("label") or not news.get("outlets"):
         return None
     label, tail = html.escape(news["label"]), f" · {news['outlets']}곳"
     if _line_width(f"📰 {news['label']}{tail}") > _MAX_LINE_COLS:

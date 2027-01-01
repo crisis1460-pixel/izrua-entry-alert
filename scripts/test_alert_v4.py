@@ -141,6 +141,12 @@ with db.connect(P) as c:
     news_rank.collect = _o
     db.set_meta(c, news_rank.META_KEY, "깨진 값")
     check("V4-25 저장값이 깨져도 예외 없음", news_rank.top_news(c, NOW) is None)
+    db.set_meta(c, news_rank.META_KEY, json.dumps({"at": NOW, "items": ["문자열"]}))
+    check("V4-26 항목 형식이 틀려도 None, 렌더도 안전",
+          news_rank.top_news(c, NOW) is None and tg._news_line("문자열") is None)
+    check("V4-27 언어·시각 값이 이상한 기사는 건너뛴다",
+          news_rank.rank([n("릴레이 코인 해킹", "A", lang="fr"), n("릴레이 코인 해킹", "B", published_at="x"),
+                          n(None, "C")], NOW, 24, 1) is not None)
 try:
     os.remove(P)
 except OSError:

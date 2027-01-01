@@ -97,6 +97,7 @@ _NUMERIC = re.compile(r"^\d")
 
 
 def _event(title: str, lang: str) -> Optional[str]:
+    lang = lang if lang in _RX else "en"
     if not title or (_SKIP_KO if lang == "ko" else _SKIP_EN).search(title):
         return None
     for lab, rx in _RX[lang]:
@@ -184,7 +185,7 @@ def rank(items: list, now: float, window_hours: float = 24.0, min_outlets: int =
     rows = []
     for it in items:
         ts = it.get("published_at")
-        if not ts or not -3600 <= now - ts <= window_hours * 3600:
+        if not isinstance(ts, (int, float)) or not ts or not -3600 <= now - ts <= window_hours * 3600:
             continue        # 시각을 모르면 '최근'이라고 말할 수 없다
         title = it.get("title") or ""
         ev = _event(title, it.get("lang") or "ko")
@@ -268,6 +269,7 @@ def top_news(conn, now: float) -> Optional[dict]:
         d = json.loads(db.get_meta(conn, META_KEY) or "{}")
         if now - float(d.get("at") or 0) > float(settings.get("news_rank_fresh_hours")) * 3600:
             return None
-        return (d.get("items") or [None])[0]
+        top = (d.get("items") or [None])[0]
+        return top if isinstance(top, dict) else None
     except (ValueError, TypeError, AttributeError):
         return None
