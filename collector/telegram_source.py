@@ -325,8 +325,19 @@ def _fetch_posts_impl(channel: str, timeout: float, max_age_hours: Optional[floa
 
     now = time.time()
     posts: List[dict] = []
+    blocks = html_text.split("js-widget_message_wrap")[1:]
+    # 한 페이지는 사진만 있는 글까지 20건이라, 글이 몰린 날 수집이 한 번 밀리면 앞쪽 신호가
+    # 밀려난다(2027-01-01 실측: 8시간에 글 19건). 페이지가 짧은 시간만 덮으면 한 장 더 읽는다.
+    span_h = float(settings.get("telegram_source_min_span_hours") or 0)
+    times = [t for t in (_iso_to_epoch(x) for x in _ANY_TIME_RE.findall(html_text)) if t]
+    ids = [int(i) for _c, i in _DATA_POST_RE.findall(html_text)]
+    if span_h and times and ids and min(ids) > 1 and now - min(times) < span_h * 3600:
+        time.sleep(1.5)
+        older, _blk = _get(f"{_BASE}{channel}?before={min(ids)}", timeout)
+        if older:
+            blocks = older.split("js-widget_message_wrap")[1:] + blocks
     # 글 단위 분리: 래퍼 클래스로 자른다. 첫 조각은 헤더/네비라 버려진다(data-post 없음).
-    for block in html_text.split("js-widget_message_wrap")[1:]:
+    for block in blocks:
         try:
             post = _block_to_post(block, channel, now)
         except Exception as e:  # noqa: BLE001 - 글 1건 파싱 실패가 채널 전체를 버리면 안 됨
@@ -444,7 +455,7 @@ _QUOTE_ONLY = {"USDT", "USDC", "BUSD", "USD"}
 # 라벨 뒤 대시만 콜론으로 바꾼다. 값 사이의 대시(범위·사다리)는 건드리지 않는다.
 _LABEL_NUM_DASH = re.compile(r"\b(Entry|Target|TP|Buy)\s*(\d)\s*[-–—]\s*(?=\$?\d)", re.I)
 _LABEL_DASH = re.compile(
-    r"\b(Targets?|Take\s*Profits?|Stop\s*loss|Stoploss|SL|Entry|Entries|Lev(?:erage)?)\s+[-–—]\s+(?=\S)",
+    r"\b(Targets?|Take\s*Profits?|Stop\s*loss|Stoploss|Invalidation|SL|Entry|Entries|Lev(?:erage)?)\s+[-–—]\s+(?=\S)",
     re.I)
 # 지난 거래 후기: "#STRK 4H Update ✅ TP1 hit … from our $0.0460-$0.0485 buy zone" 같은 글은
 # 진입·목표 숫자를 다 갖고 있어 타점으로 잘못 읽힌다(실측 2건).
@@ -458,12 +469,26 @@ _RESULT_BODY = re.compile(
     r"|\bTP\s*\d?\s*(?:\([^)\n]*\)\s*)?hit\b|\btarget\s+done\b", re.I)
 
 
+# 채널 과거 글 전수 확인(2027-01-01)에서 놓치던 표기.
+_BUY_TYPO = re.compile(r"(?m)^([^\w\n#$]*[#$]?[A-Za-z0-9]{2,10}[ \t]+)BUT(?=[ \t]+FROM[ \t]+\$?\d)")   # "#SOL BUT FROM 55.62"
+_LABEL_NUM_SPACE = re.compile(                                                                     # "TARGET 1 58400"
+    r"(?m)^([^\w\n]*)(Entry|Target|TP)[ \t]+([1-9])[ \t]+(?=\$?\d[\d.,]*\d)", re.I)
+_RANGE_K = re.compile(r"(?<![\w.,])(\d{1,3}(?:\.\d{1,3})?)([ \t]*[-–—][ \t]*\$?\d{1,3}(?:\.\d{1,3})?[kK])\b")  # "59.8–60.3k"
+_LONG_ZONE = re.compile(r"\bLong[ \t]+zone\b(?=[ \t]*[:\-–—])", re.I)
+_TARGET_ICON = re.compile(r"(?m)^([ \t]*)🎯[ \t]*(?=\$?\d)")
+
+
 def normalize_signal_text(text: str) -> str:
-    """라벨 뒤 대시를 콜론으로 ("Entry 1 - 0.482" → "Entry1: 0.482")."""
+    """채널 표기를 추출기가 아는 라벨로 ("Entry 1 - 0.482" → "Entry1: 0.482" 등). 가격은 바꾸지 않는다."""
     if not text:
         return text or ""
+    text = _BUY_TYPO.sub(r"\1BUY", text)
+    text = _LABEL_NUM_SPACE.sub(lambda m: f"{m.group(1)}{m.group(2)}{m.group(3)}: ", text)
+    text = _LONG_ZONE.sub("Buy zone", text)
+    text = _TARGET_ICON.sub(r"\1Targets: ", text)
     out = _LABEL_NUM_DASH.sub(lambda m: f"{m.group(1)}{m.group(2)}: ", text)
-    return _LABEL_DASH.sub(lambda m: f"{m.group(1)}: ", out)
+    out = _LABEL_DASH.sub(lambda m: f"{m.group(1)}: ", out)
+    return _RANGE_K.sub(r"\1k\2", out)     # 라벨 번호("Entry 1 - 46.8k")가 정리된 뒤에 돈다
 
 
 def looks_like_result(text: str) -> bool:
@@ -476,6 +501,14 @@ def looks_like_result(text: str) -> bool:
     if "✅" in head and not _ENTRY_LABEL.search(text):
         return True
     return bool(_RESULT_HEAD.search(head) or _RESULT_BODY.search(text))
+
+
+# 첫 줄 머리글 "#SOL BUY FROM …" · "Btc Long" · "Ena Long Smashed TP1" 의 코인.
+_HEAD_SIGNAL = re.compile(
+    r"^[^\w#$]*([#$]?)([A-Za-z0-9]{1,10}?)(?:[/\-]?USDT)?[ \t]+"
+    r"(?:(?:swing|spot|scalp)[ \t]+)?(?:long|short|buy|but|sell|smashed)\b", re.I)
+# 표식 없이 머리에 오면 코인이 아니라 영단어로 보는 티커("Not long ago", "Open long …").
+_HEAD_WORDS = {"NOT", "OPEN", "MOVE", "SAFE", "BIG"}
 
 
 def match_symbol(text: str, symbols) -> Optional[str]:
@@ -506,6 +539,20 @@ def match_symbol(text: str, symbols) -> Optional[str]:
     if bases:
         tracked = bases & upper
         return next(iter(tracked)) if len(tracked) == 1 else None
+
+    # 머리글이 코인을 지목하면 그게 글의 주제다(2027-01-01). 본문에 다른 코인이 나와도 흔들리지
+    # 않고, 추적 대상이 아닌 "#ZEC BUY FROM …" 은 본문 속 다른 코인으로 귀속하지 않고 버린다.
+    head = _HEAD_SIGNAL.match(text.strip())
+    if head:
+        raw, tok = head.group(2), head.group(2).upper()
+        if head.group(1):
+            # 한 글자 코인(O·T·W …)은 #·$ 표식과 매매 단어가 함께 있을 때만 인정한다.
+            known = tok in {s.upper() for s in symbols if s} and tok not in _QUOTE_ONLY
+            return tok if known else None
+        # 표식 없는 혼용 표기("Btc Long")는 타점이나 달성 표시가 있는 글에서만.
+        if (tok in upper and tok not in _QUOTE_ONLY and tok not in _HEAD_WORDS and not raw.islower()
+                and (raw.isupper() or _ENTRY_LABEL.search(text) or "smashed" in text.strip().split("\n", 1)[0].lower())):
+            return tok
 
     found = set()
     for sym in upper:

@@ -195,7 +195,9 @@ _SANITY_HI_MULT = settings.get("sanity_hi_mult")
 _SANITY_BELOW_MAX = settings.get("sanity_below_max_dev")
 
 # 오인 유발 토큰 제거용: 레버리지 10x, 퍼센트, 날짜(문맥 한정)
-_LEVERAGE = re.compile(r"\b\d{1,3}\s*x\b", re.I)
+# 2027-01-01: 공백을 \s 로 두면 줄을 넘어가 "TARGET 1.099\nX | Instagram" 의 "099\nX" 를 레버리지로
+# 지웠다(목표가 유실, 68.429 → 68). 같은 줄에서만, 그리고 소수부 중간이 아닌 숫자만 본다.
+_LEVERAGE = re.compile(r"(?<![\d.])\d{1,3}(?:\.\d+)?[ \t]*x\b", re.I)
 _PERCENT = re.compile(r"[+\-]?\s*\d+(?:\.\d+)?\s*%")
 # 2026-07-24 감사 수정: 예전 `\b20[2-9]\d\b`(연도 무조건 삭제)는 "Entry: 2050" 같은
 # $2,0xx 가격대 코인(ETH 등)의 진짜 가격을 지워 다음 숫자를 엔트리로 오인시키는
@@ -212,7 +214,7 @@ _YEAR_CTX = re.compile(r"\b(?:in|by|since|until|late|early|year)\s+20[2-9]\d\b",
 # 가짜 레벨**이 감시 상태로 저장됐다(원문은 숏 분석인데 롱으로도 저장). 레버리지(10x)
 # 를 지우는 것과 완전히 같은 이유다 — 이건 가격이 아니라 '배수'다.
 # 소수 R(1.5R)도 흔하고, 부호가 붙는 경우(+2R/-1R)도 함께 지운다.
-_R_MULTIPLE = re.compile(r"[+\-]?\s*\d+(?:\.\d+)?\s*R\b", re.I)
+_R_MULTIPLE = re.compile(r"[+\-]?\s*\d+(?:\.\d+)?[ \t]*R\b", re.I)
 
 # ── 2026-09-27 감사 A-T4 / C-L 추가 패턴 (비가격 숫자 4종) ──────────────────
 # ① 손익비 비율: "RR 1:1.5"·"R/R:2"(772 FIL tp=2.0)·"R:R 3"·"Risk/Reward Ratio (R:R): ~2.3:1".
@@ -240,10 +242,10 @@ _LEVERAGE_LABEL = re.compile(
 _TF_TOKEN = re.compile(r"(?<![\w.,$])[HMDW]\d{1,3}\b")
 _TF_NUM_UNIT = re.compile(
     # "650 w/ trailing stop" 의 w/ 는 with 약어다 — 한 글자 단위 w 뒤 '/' 는 기간 아님(RV2-E6).
-    r"(?<![\w.,$])\d{1,3}\s?(?:h|hr|hrs|m|min|mins|d|w(?!/))\b"
+    r"(?<![\w.,$])\d{1,3}[ \t]?(?:h|hr|hrs|m|min|mins|d|w(?!/))\b"
     # `\s*-?\s*` 는 공백 런에서 2차 백트래킹(RV2-E5 계열, 숫자+공백 4000자 0.58s) —
     # `(?:\s*-)?\s*` 로 같은 문자열을 선형으로 받는다.
-    r"|(?<![\w.,$])\d{1,3}(?:\s*-)?\s*(?:hours?|minutes?|mins?|days?|weeks?|months?|years?|candles?|bars?)\b",
+    r"|(?<![\w.,$])\d{1,3}(?:[ \t]*-)?[ \t]*(?:hours?|minutes?|mins?|days?|weeks?|months?|years?|candles?|bars?)\b",
     re.I,
 )
 # ④ 기간: "Over The Next 30 Days"(575 ZORA → 진입 30.0), "2 weeks" — ③의 둘째 줄이 담당.

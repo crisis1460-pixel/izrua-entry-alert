@@ -132,7 +132,8 @@ SETTINGS = {
     "telegram_hype_window_sec": 1800,
     "telegram_source_sleep_sec": 5.0,    # 채널당 요청 간격. 비공식 경로라 TradingView
                                           # 페이싱(5.0)보다 느슨하게 가지 않는다.
-    "telegram_source_max_posts": 20,     # 채널당 채택 상한(1페이지가 20건 — 실측)
+    "telegram_source_max_posts": 40,     # 채널당 채택 상한(1페이지 20건 × 최대 2페이지)
+    "telegram_source_min_span_hours": 12,  # 첫 페이지가 이 시간도 못 덮으면 이전 페이지 1장 추가(0=끔)
 
     # short 시그널 수집 배제 (2026-09-13 사용자 결정, Q3)
     # 근거: v5 이후 전 기간 실측 direction='short' 119건(전체 16.8%)이 수집·파싱·
@@ -240,6 +241,7 @@ SETTINGS = {
     "alert_format_v4": True,
     # 시장 주요 뉴스: 여러 매체가 함께 다룬 사건 1건(collector/news_rank.py). 수집 회차마다 갱신.
     "news_rank_enabled": True,
+    "news_rank_latest_start_sec": 660,  # 수집 시작 후 이 시각이 지나면 이번 회차는 생략
     "news_rank_window_hours": 24,    # 이 시간 안의 기사만 센다
     "news_rank_min_outlets": 3,      # 서로 다른 매체가 이보다 적으면 뉴스 줄 생략
     "news_rank_fresh_hours": 9,      # 저장값이 이보다 오래되면 생략(수집 4h 주기 × 2회 + 여유)

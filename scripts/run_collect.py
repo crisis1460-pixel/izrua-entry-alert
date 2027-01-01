@@ -968,7 +968,9 @@ def main() -> int:
             logger.warning("[rss] 뉴스 수집 실패(무시): %s", e)
         # ── 시장 주요 뉴스 순위 (2027-01-01) — 알림의 📰 줄. 실패 격리 ──
         try:
-            news_rank.refresh(conn, timeout)
+            # 수집 회차 제한(12분)이 가까우면 건너뛴다 — 저장된 뉴스는 9시간까지 그대로 쓰인다.
+            if time.time() - t0 < float(settings.get("news_rank_latest_start_sec")):
+                news_rank.refresh(conn, timeout)
         except Exception as e:  # noqa: BLE001
             logger.warning("[뉴스순위] 갱신 실패(무시): %s", e)
         conn.commit()

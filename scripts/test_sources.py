@@ -142,6 +142,62 @@ for txt in ("BTC long entry 100 take profit 120 stop 95", "ETH Long Signal ✅\n
           not telegram_source.looks_like_result(txt))
 check("SRC-4g 진입가 없는 ✅ 글은 여전히 후기", telegram_source.looks_like_result("VTHO TP1 ✅"))
 
+# ── SRC-4h~: 채널 과거 글 전수 확인에서 놓치던 표기 (2027-01-01) ──
+_U = ["BTC", "ETH", "SOL", "ENA", "NOT", "OPEN", "HYPE", "O", "NEAR"]
+_ms = lambda t: telegram_source.match_symbol(t, _U)
+check("SRC-4h 머리글 코인: Btc Long · #Eth · 결과 글의 Ena Long",
+      _ms("Btc Long\nEntry 1 - 46.8k") == "BTC" and _ms("Ena Long Smashed TP1 ✅") == "ENA"
+      and _ms("#SOL BUT FROM 55.62\nTARGET 58") == "SOL")
+check("SRC-4i 머리글이 본문의 다른 코인보다 우선, 비상장 #태그는 귀속하지 않음",
+      _ms("#SOL BUY FROM 55\nBTC is weak, ETH too") == "SOL" and _ms("#ZEC BUY FROM 1040\nwatch BTC") is None)
+check("SRC-4j 영단어는 코인으로 보지 않음",
+      _ms("Not long ago the market fell") is None and _ms("Open long positions now") is None
+      and _ms("sol long day") is None and _ms("Near long term support") is None)
+check("SRC-4s 한 글자 코인은 #표식+매매 단어일 때만",
+      _ms("#O-USDT BUY FROM 0.6595") == "O" and _ms("O long time ago") is None)
+
+
+def _p(t):
+    from collector.extractor import parse_setup
+    r = parse_setup(telegram_source.normalize_signal_text(t)) or {}
+    return r.get("entry"), r.get("tp"), r.get("sl")
+
+
+check("SRC-4k 목표가 다음 줄이 'X | Instagram' 이어도 목표가 보존",
+      _p("#FLUID BUY FROM 1.022\nSL 0.887\nTARGET 1.099\nX | Instagram") == (1.022, 1.099, 0.887)
+      and _p("#HYPE BUY FROM 65\nSL 58.549\nTARGET 68.429\nX | Instagram")[1] == 68.429)
+check("SRC-4l TARGET 1 58400 (번호 뒤 공백)",
+      _p("#BTC BUY FROM 57000\nSL 54100\nTARGET 1 58400\nTARGET 2 59400") == (57000.0, 58400.0, 54100.0))
+check("SRC-4m BUT FROM 오타", _p("#SOL BUT FROM 55.62\nSL 50.75\nTARGET 58") == (55.62, 58.0, 50.75))
+check("SRC-4n Btc Long 카드(k 단위)",
+      _p("Btc Long\nLev - 10-20x\n💠 Entry 1 - 46.8k CMP (50%)\n🎯 Targets - 48.2k - 49.8k - 52k\n"
+         "⛔️ Stoploss - H1 close below $43.6k") == (46800.0, 48200.0, 43600.0))
+_z = _p("#BTC H4\n📍 Long zone: 59.8–60.3k (4H FVG)\n🎯 61.5k → 62.2k → 63k\nInvalidation - H4 close below 57.9k")
+print(_z)
+check("SRC-4o Long zone·🎯·Invalidation 표기", _z[0] and 59800 <= _z[0] <= 60300 and _z[1:] == (61500.0, 57900.0))
+check("SRC-4p 진짜 레버리지 표기는 계속 제거",
+      _p("ETH long 10x\nEntry: 1500 with 5 x\nTarget: 1600")[:2] == (1500.0, 1600.0))
+
+# 글이 몰린 채널은 이전 페이지를 1장 더 읽는다
+import datetime as _dt
+def _pg(ids, h):
+    t = (_dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%S+00:00")
+    return "".join(f'<div class="tgme_widget_message_wrap js-widget_message_wrap"><div data-post="chan1/{i}">'
+                   f'<div class="tgme_widget_message_text js-message_text" dir="auto">#SOL BUY FROM {i}</div>'
+                   f'<a class="tgme_widget_message_date" href="https://t.me/chan1/{i}"><time datetime="{t}"></time></a></div></div>'
+                   for i in ids)
+_urls = []
+def _fake_get(url, timeout, max_retry=2):
+    _urls.append(url)
+    return (_pg([11, 12], 20) if "before" in url else _pg([21, 22], _hours)), False
+_og, telegram_source._get = telegram_source._get, _fake_get
+telegram_source._last_fetch_at.clear(); _hours = 3
+_a = telegram_source.fetch_posts("chan1", 5, max_posts=40)
+check("SRC-4q 첫 페이지가 3시간치뿐이면 이전 페이지까지 4건", len(_a) == 4 and _urls[-1].endswith("?before=21"))
+telegram_source._last_fetch_at.clear(); _urls.clear(); _hours = 30
+check("SRC-4r 충분히 덮으면 추가 요청 없음", len(telegram_source.fetch_posts("chan1", 5, max_posts=40)) == 2 and len(_urls) == 1)
+telegram_source._get = _og
+
 # ── SRC-5: 사후 게시(신호 뒤 30분 안에 달성 글) 거르기 + 팔로워 하한 ──
 import run_collect  # noqa: E402
 
