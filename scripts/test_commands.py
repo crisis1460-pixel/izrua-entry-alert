@@ -21,7 +21,7 @@ os.environ["TELEGRAM_BOT_TOKEN"] = TOKEN
 import logging
 
 from config import settings
-from notify import commands as cmds
+from notify import commands as cmds, layout
 from notify import telegram
 from storage import db
 from utils.time_kst import KST, day_kst
@@ -190,7 +190,7 @@ check("C18 모르는 심볼도 저장하되 '목록에 없는 코인' 안내", "
       and json.loads(meta(cmds.META_MUTED)) == ["SOL", "ETH", "ZZZZ"])
 check("C19 이미 제외된 코인은 중복 저장 안 함", "이미" in replies[2][0])
 out, replies = run([upd("/제외")])
-check("C20 /제외 목록에 3개", "3개" in replies[0][0] and "SOL, ETH, ZZZZ" in replies[0][0])
+check("C20 /제외 목록에 3개", "3개" in replies[0][0] and "SOL · ETH · ZZZZ" in replies[0][0])
 _before = meta(cmds.META_MUTED)
 out, replies = run([upd("/제외 <b>SOL</b>"), upd("/제외 ABCDEFGHIJK"), upd("/제외 SO-L"),
                     upd("/제외 '; DROP TABLE levels;--")])
@@ -214,14 +214,14 @@ add_level("ETH", 2700.0, grade="S")          # 3,780,000원 (-5.5%)
 add_level("XRP", 0.49, grade="C")            # 686원 (-2.0%)
 add_level("NOPRICE", 1.0, grade="B")         # 현재가 없음
 out, replies = run([upd("/대기")])
-L = replies[0][0].split("\n")
+L = replies[0][0].replace(layout.INDENT, "").split("\n")
 print("\n".join(L))
-check("C26 머리에 총 개수", L[0] == "<b>감시 중 진입가 5개</b> · 코인 4개")
+check("C26 머리에 총 개수", L[1] == "<b>감시 중 진입가 5개</b>" and L[2] == "코인 4개")
 check("C27 한 줄 형식 '코인 진입가원 (거리%) · 등급'", "SOL 84,000원 (-1.2%) · B" in L)
 check("C28 같은 코인은 가장 가까운 진입가 1개만", sum(1 for x in L if x.startswith("SOL ")) == 1)
-_order = [x.split(" ")[0] for x in L if "원 (" in x]
+_order = [x.split()[0] for x in L if "원 (" in x]
 check("C29 현재가에서 가까운 순", _order == ["SOL", "XRP", "ETH"])
-check("C30 현재가 없는 코인은 개수만 알림", any("현재가 없음 1개" in x for x in L))
+check("C30 현재가 없는 코인은 개수만 알림", any("현재가 없는 코인 1개" in x for x in L))
 
 
 def _prices_boom(markets, timeout):
@@ -229,10 +229,10 @@ def _prices_boom(markets, timeout):
 
 
 out, replies = run([upd("/watch")], prices=_prices_boom)
-L = replies[0][0].split("\n")
-_order = [x.split(" ")[0] for x in L[2:]]
+L = replies[0][0].replace(layout.INDENT, "").split("\n")
+_order = [x.split()[0] for x in L if "$" in x]
 check("C31 가격 조회 실패 - 거리 없이 등급순", out["handled"] == 1 and "%" not in replies[0][0]
-      and _order == ["ETH", "SOL", "NOPRICE", "XRP"] and "등급순" in L[1])
+      and _order == ["ETH", "SOL", "NOPRICE", "XRP"] and "등급순" in L[2])
 out, replies = run([upd("/대기")], prices=lambda m, t: {"KRW-SOL": 85000.0})
 check("C32 환율(KRW-USDT) 없으면 등급순으로", "등급순" in replies[0][0])
 for i in range(20):
@@ -240,7 +240,7 @@ for i in range(20):
 many = dict(_prices([f"KRW-{s}" for s in ("USDT", "SOL", "ETH", "XRP")], 1),
             **{f"KRW-C{i:02d}": (1.0 + i) * USDT * 1.5 for i in range(20)})
 out, replies = run([upd("/대기")], prices=lambda m, t: many)
-L = replies[0][0].split("\n")
+L = replies[0][0].replace(layout.INDENT, "").split("\n")
 check("C33 최대 15줄 + 나머지 개수", sum(1 for x in L if "원 (" in x) == 15
       and any("외 코인 8개" in x for x in L))
 check("C34 답장은 텔레그램 한도(4096자) 이내", len(replies[0][0]) < 4096)
@@ -284,19 +284,19 @@ with db.connect(TEST_DB) as conn:
     db.record_alert(conn, "ETH", "news", [2], day_kst(NOW), NOW)
     db.record_alert(conn, "XRP", "touch", [3], day_kst(NOW - 86400 * 2), NOW - 86400 * 2)
 out, replies = run([upd("/상태")])
-S = replies[0][0].split("\n")
+S = replies[0][0].replace(layout.INDENT, "").split("\n")
 print("\n".join(S))
-check("C42 /상태: 마지막 수집 시각(12분 전)", any(x.startswith("마지막 수집: ") and "(12분 전)" in x for x in S))
-check("C43 /상태: 수집 실패 기록 없으면 '없음'", "마지막 수집 실패: 없음" in S)
+check("C42 /상태: 마지막 수집 시각(12분 전)", any(x.startswith("마지막 수집: 12분 전 (") for x in S))
+check("C43 /상태: 수집 실패 기록 없으면 '없음'", "수집 실패: 없음" in S)
 check("C44 /상태: 감시 중 진입가 수", "감시 중 진입가: 27개" in S)
 check("C45 /상태: 오늘 터치 알림 수(다른 종류·다른 날 제외)", "오늘 터치 알림: 2건" in S)
-check("C46 /상태: 최근 7일 수집처별 건수", "  TradingView 25건" in S and "  텔레그램 1건" in S)
-check("C47 /상태: 차단 쿨다운 표시", any(x.startswith("TradingView 차단: 쿨다운 중") for x in S)
-      and "텔레그램 수집 차단: 없음" in S)
+check("C46 /상태: 최근 7일 수집처별 건수", "TradingView: 25건" in S and "텔레그램: 1건" in S)
+check("C47 /상태: 차단 쿨다운 표시", any(x.startswith("TradingView 차단: ") and x.endswith("까지") for x in S)
+      and "텔레그램 차단: 없음" in S)
 set_meta("last_collect_fail_at", str(NOW - 7200))
 out, replies = run([upd("/health")])
-check("C48 /health: 수집 실패 시각 표시", any(x.startswith("마지막 수집 실패: ") and "2시간 전" in x
-                                       for x in replies[0][0].split("\n")))
+check("C48 /health: 수집 실패 시각 표시", any(x.startswith("수집 실패: ") and "2시간 전" in x
+                                       for x in replies[0][0].replace(layout.INDENT, "").split("\n")))
 _all_text = "\n".join(t for t, _ in sent)
 check("C49 어떤 답에도 판정 성적(승률·적중률) 없음",
       not any(w in _all_text for w in ("승률", "적중", "hit", "win")))

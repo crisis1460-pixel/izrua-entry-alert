@@ -28,7 +28,7 @@ import requests
 
 from config import settings
 from monitor import upbit
-from notify import telegram
+from notify import layout, telegram
 from storage import db
 from utils.time_kst import KST, day_kst, hhmm_kst
 
@@ -64,19 +64,20 @@ _ALIASES = {
     "도움": "help", "도움말": "help", "help": "help", "start": "help",
 }
 
-_HELP = "\n".join([
-    "<b>쓸 수 있는 명령</b>",
-    "/대기 - 감시 중인 진입가 (가까운 순)",
-    "/제외 코인 - 그 코인 터치 알림 끄기",
-    "/해제 코인 - 다시 켜기",
-    "/제외 - 제외한 코인 목록",
-    "/무음 23-8 - 그 시간엔 소리 없이",
-    "/무음 끔 - 무음 시간 해제",
-    "/상태 - 수집·알림 상태",
-    "/도움 - 이 목록",
-    "영문: /watch /mute /unmute /quiet /health /help",
-    "답은 다음 확인 때(최대 몇 분 뒤) 옵니다.",
-])
+_HELP = layout.box("<b>쓸 수 있는 명령</b>", [
+    "/대기: 감시 중인 진입가 보기",
+    "/제외 SOL: 그 코인 알림 끄기",
+    "/해제 SOL: 그 코인 다시 켜기",
+    "/제외: 제외한 코인 보기",
+    "/무음 23-8: 그 시간 소리 끄기",
+    "/무음 끔: 무음 시간 해제",
+    "/상태: 수집·알림 상태 보기",
+    "/도움: 명령 목록 보기",
+], [
+    "영문 명령도 됩니다",
+    "/watch /mute /unmute",
+    "/quiet /health /help",
+], ["답은 최대 몇 분 뒤에 옵니다"])
 
 
 # ── 공개 헬퍼 ────────────────────────────────────────────────────────
@@ -142,14 +143,14 @@ def _esc(v) -> str:
 
 
 def _fmt_when(raw, now: float) -> str:
-    """meta 에 저장된 시각(epoch 문자열) → '01-01 22:31 (12분 전)'."""
+    """meta 에 저장된 시각(epoch 문자열) → '12분 전 (22:31)' · 하루가 지나면 '3일 전 (12-29)'."""
     if not raw:
         return "기록 없음"
     try:
         ts = float(raw)
         if ts <= 0:                      # 0 = 한 번도 없었음(1970년으로 찍히던 표시 버그)
             return "기록 없음"
-        stamp = datetime.fromtimestamp(ts, tz=KST).strftime("%m-%d %H:%M")
+        stamp = datetime.fromtimestamp(ts, tz=KST).strftime("%H:%M" if 0 <= now - ts < 86400 else "%m-%d")
     except (TypeError, ValueError, OverflowError, OSError):
         return _esc(str(raw)[:30])
     mins = max(0, int((now - ts) // 60))
@@ -159,7 +160,7 @@ def _fmt_when(raw, now: float) -> str:
         ago = f"{mins // 60}시간 전"
     else:
         ago = f"{mins // 1440}일 전"
-    return f"{stamp} ({ago})"
+    return f"{ago} ({stamp})"
 
 
 def _known_symbol(conn, sym: str) -> bool:
@@ -184,9 +185,9 @@ def _cmd_watch(conn, now: float, fetch_prices: Callable) -> str:
     levels = [lv for lv in db.get_active_levels(conn, direction="long")
               if lv.get("coin_symbol") and (lv.get("entry_usd") or 0) > 0]
     if not levels:
-        return "감시 중인 진입가가 없습니다."
+        return layout.box("<b>감시 중인 진입가가 없습니다</b>")
     n_coins = len({lv["coin_symbol"] for lv in levels})
-    head = f"<b>감시 중 진입가 {len(levels)}개</b> · 코인 {n_coins}개"
+    head = f"<b>감시 중 진입가 {len(levels)}개</b>"
 
     prices = {}
     try:
@@ -209,7 +210,8 @@ def _cmd_watch(conn, now: float, fetch_prices: Callable) -> str:
                 rows[lv["coin_symbol"]] = (dist, entry_krw, lv.get("grade"))
     if rows:
         ordered = sorted(rows.items(), key=lambda kv: (abs(kv[1][0]), kv[0]))
-        lines = [head, "현재가에서 가까운 순", "(괄호 = 현재가 대비 진입가)"]
+        intro = [f"코인 {n_coins}개", "현재가에서 가까운 순", "괄호: 현재가에서 진입가까지"]
+        lines = []
         for sym, (dist, entry_krw, grade) in ordered[:_WATCH_MAX_LINES]:
             line = f"{_esc(sym)} {telegram._krw_fmt(entry_krw)}원 ({dist:+.1f}%)"
             lines.append(line + (f" · {_esc(grade)}" if grade else ""))
@@ -223,17 +225,16 @@ def _cmd_watch(conn, now: float, fetch_prices: Callable) -> str:
             if best is None or rank < best[0]:
                 rows[lv["coin_symbol"]] = (rank, lv["entry_usd"], lv.get("grade"))
         ordered = sorted(rows.items(), key=lambda kv: (kv[1][0], kv[0]))
-        lines = [head, "현재가를 못 받아 등급순으로 보여 드립니다"]
+        intro = ["현재가를 못 받아 등급순입니다"]
+        lines = []
         for sym, (_rank, entry_usd, grade) in ordered[:_WATCH_MAX_LINES]:
             line = f"{_esc(sym)} ${entry_usd:,.6g}"
             lines.append(line + (f" · {_esc(grade)}" if grade else ""))
         rest = len(ordered) - _WATCH_MAX_LINES
         no_price = 0
-    if rest > 0:
-        lines.append(f"…외 코인 {rest}개")
-    if no_price > 0:
-        lines.append(f"(현재가 없음 {no_price}개 제외)")
-    return "\n".join(lines)
+    tail = [f"그 외 코인 {rest}개" if rest > 0 else "",
+            f"현재가 없는 코인 {no_price}개 제외" if no_price > 0 else ""]
+    return layout.box(head, intro, lines, tail)
 
 
 def _clean_symbol(arg: str) -> Optional[str]:
@@ -245,8 +246,9 @@ def _clean_symbol(arg: str) -> Optional[str]:
 
 def _muted_list_text(muted: list) -> str:
     if not muted:
-        return "제외한 코인이 없습니다.\n끄려면: /제외 코인 (예: /제외 SOL)"
-    return f"<b>제외한 코인 {len(muted)}개</b>\n" + ", ".join(muted) + "\n되돌리려면: /해제 코인"
+        return layout.box("<b>제외한 코인이 없습니다</b>", ["끄는 법: /제외 SOL"])
+    return layout.box(f"<b>제외한 코인 {len(muted)}개</b>", [" · ".join(muted)],
+                      ["되돌리는 법: /해제 SOL"])
 
 
 def _cmd_mute(conn, arg: str) -> str:
@@ -255,48 +257,47 @@ def _cmd_mute(conn, arg: str) -> str:
         return _muted_list_text(muted)
     sym = _clean_symbol(arg)
     if not sym:
-        return "코인 이름은 영문·숫자 1~10자로 보내 주세요. (예: /제외 SOL)"
+        return layout.box("<b>코인 이름을 확인해 주세요</b>", ["영문·숫자 1~10자", "예: /제외 SOL"])
     if sym in muted:
-        return f"{sym} 는 이미 제외돼 있습니다."
+        return layout.box("<b>이미 제외한 코인입니다</b>", [f"코인: {sym}"])
     if len(muted) >= _MUTED_MAX:
-        return f"제외 목록이 가득 찼습니다({_MUTED_MAX}개). /해제 로 줄여 주세요."
+        return layout.box(f"<b>제외 목록이 가득 찼습니다</b>", [f"최대 {_MUTED_MAX}개", "줄이는 법: /해제 SOL"])
     muted.append(sym)
     db.set_meta(conn, META_MUTED, json.dumps(muted))
-    text = f"{sym} 터치 알림을 껐습니다. 되돌리려면 /해제 {sym}"
-    if not _known_symbol(conn, sym):
-        text += "\n(지금 목록에 없는 코인입니다. 이름을 확인해 주세요.)"
-    return text
+    warn = [] if _known_symbol(conn, sym) else ["지금 목록에 없는 코인입니다", "이름을 확인해 주세요"]
+    return layout.box("<b>터치 알림을 껐습니다</b>", [f"코인: {sym}", f"되돌리는 법: /해제 {sym}"], warn)
 
 
 def _cmd_unmute(conn, arg: str) -> str:
     muted = _load_muted(conn)
     if not arg:
-        return "어떤 코인을 되돌릴지 보내 주세요. (예: /해제 SOL)\n" + _muted_list_text(muted)
+        return layout.box("<b>되돌릴 코인을 보내 주세요</b>", ["예: /해제 SOL"],
+                          ["지금 제외한 코인", " · ".join(muted) or "없음"])
     sym = _clean_symbol(arg)
     if not sym:
-        return "코인 이름은 영문·숫자 1~10자로 보내 주세요. (예: /해제 SOL)"
+        return layout.box("<b>코인 이름을 확인해 주세요</b>", ["영문·숫자 1~10자", "예: /해제 SOL"])
     if sym not in muted:
-        return f"{sym} 는 제외 목록에 없습니다."
+        return layout.box("<b>제외 목록에 없습니다</b>", [f"코인: {sym}"])
     muted.remove(sym)
     db.set_meta(conn, META_MUTED, json.dumps(muted))
-    return f"{sym} 터치 알림을 다시 켰습니다."
+    return layout.box("<b>알림을 다시 켰습니다</b>", [f"코인: {sym}"])
 
 
 def _cmd_quiet(conn, arg: str) -> str:
     if not arg:
         span = _parse_quiet(db.get_meta(conn, META_QUIET))
         if not span:
-            return "무음 시간이 없습니다.\n정하려면: /무음 23-8"
-        return f"무음 시간: {span[0]}시~{span[1]}시 (한국 시간)\n해제: /무음 끔"
+            return layout.box("<b>무음 시간이 없습니다</b>", ["정하는 법: /무음 23-8"])
+        return layout.box(f"<b>무음 시간 {span[0]}시~{span[1]}시</b>", ["해제하는 법: /무음 끔"])
     if arg.strip().lower() in _QUIET_OFF_WORDS:
         db.set_meta(conn, META_QUIET, "")
-        return "무음 시간을 해제했습니다."
+        return layout.box("<b>무음 시간을 해제했습니다</b>")
     span = _parse_quiet(arg)
     if not span:
-        return "이렇게 보내 주세요: /무음 23-8 (23시부터 8시까지). 해제는 /무음 끔"
+        return layout.box("<b>이렇게 보내 주세요</b>", ["/무음 23-8: 23시부터 8시까지", "/무음 끔: 무음 시간 해제"])
     db.set_meta(conn, META_QUIET, f"{span[0]}-{span[1]}")
-    return (f"{span[0]}시~{span[1]}시(한국 시간)에는 터치 알림을 소리 없이 보냅니다.\n"
-            "해제: /무음 끔")
+    return layout.box(f"<b>무음 시간 {span[0]}시~{span[1]}시</b>",
+                      ["터치 알림을 소리 없이 보냅니다", "해제하는 법: /무음 끔"])
 
 
 def _block_text(conn, key: str, now: float) -> str:
@@ -305,7 +306,7 @@ def _block_text(conn, key: str, now: float) -> str:
     except (TypeError, ValueError):
         until = 0.0
     if until > now:
-        return f"쿨다운 중 (~{hhmm_kst(until)})"
+        return f"{hhmm_kst(until)}까지"
     return "없음"
 
 
@@ -313,30 +314,24 @@ def _cmd_health(conn, now: float) -> str:
     n_active = len(db.get_active_levels(conn, direction="long"))
     n_touch = db.count_all_alerts_today(conn, day_kst(now), kind="touch")
     fail = db.get_meta(conn, _META_LAST_COLLECT_FAIL)
-    lines = [
-        "<b>봇 상태</b>",
+    status = [
         f"마지막 수집: {_fmt_when(db.get_meta(conn, _META_LAST_COLLECT), now)}",
-        f"마지막 수집 실패: {_fmt_when(fail, now) if fail else '없음'}",
+        f"수집 실패: {_fmt_when(fail, now) if fail else '없음'}",
         f"감시 중 진입가: {n_active}개",
         f"오늘 터치 알림: {n_touch}건",
-        "최근 7일 신규 수집",
     ]
     rows = conn.execute(
         "SELECT COALESCE(NULLIF(source, ''), 'tradingview') AS src, COUNT(*) AS n "
         "FROM levels WHERE collected_at >= ? GROUP BY src ORDER BY n DESC, src",
         (now - 7 * 86400,)).fetchall()
-    if rows:
-        for r in rows[:12]:
-            label = _SOURCE_LABELS.get(r["src"], r["src"])
-            lines.append(f"  {_esc(label)} {r['n']}건")
-    else:
-        lines.append("  없음")
-    lines.append(f"TradingView 차단: {_block_text(conn, _META_TV_BLOCKED, now)}")
-    lines.append(f"텔레그램 수집 차단: {_block_text(conn, _META_TG_BLOCKED, now)}")
+    week = ["최근 7일 신규 수집"]
+    week += [f"{_esc(_SOURCE_LABELS.get(r['src'], r['src']))}: {r['n']}건" for r in rows[:12]] or ["없음"]
     span = _parse_quiet(db.get_meta(conn, META_QUIET))
-    lines.append(f"제외 코인: {len(_load_muted(conn))}개 · 무음: "
-                 + (f"{span[0]}시~{span[1]}시" if span else "없음"))
-    return "\n".join(lines)
+    return layout.box("<b>봇 상태</b>", status, week, [
+        f"TradingView 차단: {_block_text(conn, _META_TV_BLOCKED, now)}",
+        f"텔레그램 차단: {_block_text(conn, _META_TG_BLOCKED, now)}",
+        f"제외 코인: {len(_load_muted(conn))}개",
+        f"무음 시간: {f'{span[0]}시~{span[1]}시' if span else '없음'}"])
 
 
 def _parse_command(text) -> Optional[tuple]:
@@ -367,7 +362,7 @@ def _reply_for(conn, now: float, name: str, arg: str, fetch_prices: Callable) ->
         return _cmd_quiet(conn, arg)
     if cmd == "help":
         return _HELP
-    return f"모르는 명령입니다: /{_esc(name[:20])}\n/도움 을 보내면 목록이 나옵니다."
+    return layout.box("<b>모르는 명령입니다</b>", [f"보낸 명령: /{_esc(name[:16])}", "/도움 을 보내면 목록이 나옵니다"])
 
 
 # ── 수신·발송 ────────────────────────────────────────────────────────

@@ -138,10 +138,12 @@ def _fmt_age(age_min: float) -> str:
 
 
 def render_alert(age_min: float, last_ts: float) -> str:
+    from notify import layout
     when = datetime.fromtimestamp(last_ts, _KST).strftime("%m-%d %H:%M")
-    return ("🚨 <b>[감시견] 알림봇 회차 정지</b>\n"
-            f"마지막 회차: {_fmt_age(age_min)} 전 ({when} KST)\n"
-            "GitHub Actions 확인 필요")
+    return layout.hang("<b>[감시견] 알림봇 회차 정지</b>\n"
+            f"  마지막 회차: {_fmt_age(age_min)} 전\n"
+            f"  마지막 시각: {when}\n"
+            "  GitHub Actions 확인 필요")
 
 
 def main(argv=None) -> int:

@@ -38,6 +38,7 @@ import requests
 
 from analytics import calibration, ranking, weekly
 from config import settings
+from notify import layout
 from utils import time_kst
 
 logger = logging.getLogger("alert.telegram")
@@ -80,6 +81,8 @@ def _display_width(ch: str) -> int:
     Unicode 카테고리 'So'(Symbol,other, 이모지 대부분이 속함) 전체를 2칸으로
     승격 — 개별 이모지 화이트리스트보다 안정적이다. 가변폭 변형 선택자
     U+FE0F 는 화면에 아무것도 추가하지 않으므로 0칸."""
+    if ch == "\u2003":  # 넓은 공백(글자 1개 폭)
+        return 2
     if ch == "️":  # VS-16(이모지 스타일 강제) - 화면 폭 없음
         return 0
     if unicodedata.category(ch) == "So":
@@ -139,14 +142,13 @@ def _truncate_line(line: str, max_cols: int = _MAX_LINE_COLS) -> str:
 def _cur_price_lines(krw: float, change_rate_24h: float = None) -> list:
     """'현재가:' 행을 폭에 따라 1-2행으로 반환. 32칼럼 초과 시 (전일 ...) 분리.
     거래량 급증·OI 급증 알림 공통 헬퍼 — 두 곳 동일 룰 유지."""
-    _cp = f"{krw:,.0f}" if krw >= 1 else f"{krw:.4f}"
+    _cp = _krw_fmt(krw)
     if change_rate_24h is None:
-        return [f"    현재가:  {_cp}원"]
-    _sign = "+" if change_rate_24h >= 0 else ""
-    _pct = f"(전일 {_sign}{change_rate_24h*100:.2f}%)"
-    _single = f"    현재가:  {_cp}원  {_pct}"
-    if sum(_display_width(c) for c in _single) > _MAX_LINE_COLS:
-        return [f"    현재가:  {_cp}원", f"    {_pct}"]
+        return [f"  현재가: {_cp}원"]
+    _pct = f"{change_rate_24h * 100:+.2f}%"
+    _single = f"  현재가: {_cp}원 (전일 {_pct})"
+    if _line_width(_single) >= _MAX_LINE_COLS:   # 들여쓰기가 3칸(layout.INDENT)이 된다
+        return [f"  현재가: {_cp}원", f"  전일 대비 {_pct}"]
     return [_single]
 
 
@@ -1326,14 +1328,9 @@ def render_collect_silence_alert(window_hours: float, baseline_avg_per_day: floa
     """cron/Actions 는 정상(초록불)인데 신규 수집이 끊긴 '조용한 고장' 경고.
     일반 알림과 헷갈리지 않게 🚨 헤더로 시작 - 하루 1회 상한은 호출부(price_check)의
     meta 중복방지가 담당하고, 이 함수는 순수 렌더링만 한다."""
-    lines = [
-        _SEP,
-        "🚨 <b>[수집 급감 경고]</b>",
+    return layout.box("🚨 <b>[수집 급감 경고]</b>", [
         f"최근 {window_hours:.0f}시간 신규 수집 0건",
-        f"(직전 {baseline_avg_per_day:.1f}건/일 대비)",
-        _SEP,
-    ]
-    return "\n".join(lines)
+        f"직전 평균은 하루 {baseline_avg_per_day:.1f}건"])
 
 
 def render_collect_stale_alert(elapsed_hours: float, threshold_hours: float) -> str:
@@ -1344,14 +1341,10 @@ def render_collect_stale_alert(elapsed_hours: float, threshold_hours: float) -> 
     2026-07-23~26 rebase 오류로 수집분이 조용히 전량 폐기된 3일 장애가 계기(당시
     last_collect_at 이 갱신되지 않은 채 멈춰 있었을 것). 하루 1회 중복방지는
     호출부(run_cycle.py)의 meta 가 담당 - 이 함수는 순수 렌더링만."""
-    lines = [
-        _SEP,
-        "🚨 <b>[수집 단계 정지 경고]</b>",
-        f"마지막 수집 성공 후 {elapsed_hours:.1f}시간 경과 (임계 {threshold_hours:.0f}시간)",
-        "run_cycle.py 의 수집 단계가 계속 실패했거나 회차 자체가 멈췄을 수 있습니다.",
-        _SEP,
-    ]
-    return "\n".join(lines)
+    return layout.box("<b>[수집 단계 정지 경고]</b>", [
+        f"마지막 수집 성공: {elapsed_hours:.1f}시간 전",
+        f"경고 기준: {threshold_hours:.0f}시간"], [
+        "run_cycle.py 의 수집 단계가 계속 실패했거나 회차 자체가 멈췄을 수 있습니다."])
 
 
 def render_tv_block_alert(reason) -> str:
@@ -1360,15 +1353,11 @@ def render_tv_block_alert(reason) -> str:
     무관한 별도 렌더러. 하루 1회 상한은 호출부(scripts/run_collect.py)의 meta
     중복방지가 담당한다(이 함수는 순수 렌더링만)."""
     reason_kr = "캡차/챌린지" if reason == "captcha" else f"HTTP {reason}"
-    lines = [
-        _SEP,
-        "🚫 <b>[TradingView 차단 감지]</b>",
-        f"신호: {reason_kr}",
-        "봇이 30분 쿨다운 후 자동 재시도합니다. 3단계 폴백으로 수집은 계속됩니다 - "
-        "장기 반복 시 TV_COOKIE 갱신(재로그인 쿠키 재등록)을 검토하세요.",
-        _SEP,
-    ]
-    return "\n".join(lines)
+    return layout.box("<b>[TradingView 차단 감지]</b>", [
+        f"신호: {reason_kr}"], [
+        "봇이 30분 쿨다운 후 자동 재시도합니다.",
+        "3단계 폴백으로 수집은 계속됩니다.",
+        "오래 반복되면 TV_COOKIE 갱신(재로그인 쿠키 재등록)을 검토하세요."])
 
 
 # ── 주간 성적 리포트 (ACCURACY_DB_PLAN 2단계 후속, 2026-07-26) ────────────
@@ -1815,15 +1804,10 @@ def render_weekly_report(rows_by_author: dict = None, now: float = None,
 def render_outcome_chain_alert(mismatch: dict) -> str:
     """storage.db.verify_outcome_chain() 의 첫 불일치 지점을 경보 텍스트로 변환.
     mismatch: {"level_id": int|None, "reason": str}."""
-    lines = [
-        _SEP,
-        "🚨 <b>[적중 DB 무결성 경고]</b>",
+    return layout.box("🚨 <b>[적중 DB 무결성 경고]</b>", [
         f"판정 해시체인 불일치 감지 (level_id={mismatch.get('level_id')}, "
-        f"사유={html.escape(str(mismatch.get('reason')))})",
-        "판정 기록이 사후에 변조되었거나 유실되었을 수 있습니다 - DB를 확인하세요.",
-        _SEP,
-    ]
-    return "\n".join(lines)
+        f"사유={html.escape(str(mismatch.get('reason')))})"], [
+        "판정 기록이 사후에 변조되었거나 유실되었을 수 있습니다. DB를 확인하세요."])
 
 
 # ── 가격체크 회차 정지(공백) 경고 (2026-07-27 기획 카드 #2 과제2) ──────────
@@ -1835,10 +1819,10 @@ def render_outcome_chain_alert(mismatch: dict) -> str:
 
 def _reply_box(head: str, body: list, post_url: str = None) -> str:
     """터치 알림에 붙는 무음 답글 공통 틀 (2027-01-01) — 구분선·머리줄·본문·출처."""
-    lines = [_SEP, head] + [f"    {b}" for b in body if b] + [_SEP]
+    lines = [_SEP, head] + [f"  {b}" for b in body if b] + [_SEP]
     if post_url:
         lines.append(_source_line([post_url]))
-    return _finalize(lines)
+    return layout.hang(_finalize(lines))
 
 
 def _elapsed_ko(sec: float) -> str:
@@ -1852,24 +1836,24 @@ def render_stall_reply(coin: str, elapsed_sec: float, current_krw: float,
     body = [f"터치 후 {_elapsed_ko(elapsed_sec)} 경과"]
     if current_krw and entry_krw and entry_krw > 0:
         pct = (current_krw - entry_krw) / entry_krw * 100
-        body.append(f"현재가:  {_fmt_krw(current_krw)}원")
+        body.append(f"현재가: {_fmt_krw(current_krw)}원")
         body.append(f"진입가 대비 {pct:+.1f}%")
     body.append("1차 목표 아직 미도달")
-    return _reply_box(f"⏳ <b>[횡보]</b> <b>{html.escape(coin)}</b>", body, post_url)
+    return _reply_box(f"<b>[횡보]</b> <b>{html.escape(coin)}</b>", body, post_url)
 
 
 def render_second_entry_reply(coin: str, entry2_krw: float, current_krw: float = None,
                               post_url: str = None) -> str:
     """분할 진입 글의 2차 진입가 도달 무음 답글."""
-    body = [f"2차 진입:  {_fmt_krw(entry2_krw)}원"]
+    body = [f"2차 진입: {_fmt_krw(entry2_krw)}원"]
     if current_krw:
-        body.append(f"현재가:  {_fmt_krw(current_krw)}원")
-    return _reply_box(f"📍 <b>[2차 진입가 도달]</b> <b>{html.escape(coin)}</b>", body, post_url)
+        body.append(f"현재가: {_fmt_krw(current_krw)}원")
+    return _reply_box(f"<b>[2차 진입가 도달]</b> <b>{html.escape(coin)}</b>", body, post_url)
 
 
 def render_cancel_reply(coin: str, author: str = None, post_url: str = None) -> str:
     """작성자가 셋업을 조기 종료·취소했을 때의 무음 답글."""
-    return _reply_box(f"✋ <b>[작성자 조기 종료]</b> <b>{html.escape(coin)}</b>",
+    return _reply_box(f"<b>[작성자 조기 종료]</b> <b>{html.escape(coin)}</b>",
                       ["채널이 이 셋업을 닫았습니다"], post_url)
 
 
@@ -1886,53 +1870,36 @@ def render_tp_partial_alert(coin: str, tp_n: int, tp_total: int,
     같은 형식의 출처 링크를 마지막 구분선 아래에 추가."""
     is_last = (tp_n >= tp_total)
     step_label = "🏁 최종목표 달성" if is_last else f"({tp_n}/{tp_total}단계)"
-    if entry_krw and entry_krw > 0:
-        pct = (tp_krw - entry_krw) / entry_krw * 100
-        price_line = f"    달성가:  {_fmt_krw(tp_krw)}원  (진입 {pct:+.1f}%)"
+    _has_entry = bool(entry_krw and entry_krw > 0)
+
+    def _vs(v):
+        return f"  진입가 대비 {(v - entry_krw) / entry_krw * 100:+.1f}%"
+
+    _hdr = f"<b>[TP{tp_n} 적중]</b> <b>{html.escape(coin)}</b>"
+    lines = [_SEP]
+    if _line_width(f"{_hdr} {step_label}") > _MAX_LINE_COLS:
+        lines += [_hdr, f"  {step_label}"]
     else:
-        price_line = f"    달성가:  {_fmt_krw(tp_krw)}원"
-    lines = [
-        _SEP,
-        f"✅ <b>[TP{tp_n} 적중]</b> <b>{html.escape(coin)}</b>  {step_label}",
-    ]
-    # 32칸을 넘으면 등락률을 다음 줄로 (2027-01-01 — 답글로 다시 켜면서 줄넘김 방지)
-    if _line_width(price_line) > _MAX_LINE_COLS and entry_krw and entry_krw > 0:
-        lines.append(f"    달성가:  {_fmt_krw(tp_krw)}원")
-        lines.append(f"    진입가 대비 {pct:+.1f}%")
-    else:
-        lines.append(price_line)
-    _hdr = lines[1]
-    if _line_width(_hdr) > _MAX_LINE_COLS:
-        lines[1] = f"✅ <b>[TP{tp_n} 적중]</b> <b>{html.escape(coin)}</b>"
-        lines.insert(2, f"    {step_label}")
+        lines.append(f"{_hdr} {step_label}")
+    # 가격과 등락률을 항상 두 줄로 — 줄마다 폭이 달라 어떤 건 한 줄, 어떤 건 두 줄이 되지 않게.
+    lines.append(f"  달성가: {_fmt_krw(tp_krw)}원")
+    if _has_entry:
+        lines.append(_vs(tp_krw))
     if not is_last:
+        lines.append(_SEP)
         if next_tp_krw is not None:
-            _n = _fmt_krw(next_tp_krw)
-            if entry_krw and entry_krw > 0:
-                _n_pct = (next_tp_krw - entry_krw) / entry_krw * 100
-                _tp_part = f"TP{tp_n + 1}  {_n}원  (진입 {_n_pct:+.1f}%)"
-            else:
-                _tp_part = f"TP{tp_n + 1}  {_n}원"
-            _single = f"    다음 목표:  {_tp_part}"
-            # 폰 화면 32칼럼에서 줄내림되는 케이스는 미리 2줄로 분리하고
-            # 두 번째 줄은 같은 4스페이스 들여쓰기로 정렬(사용자 요청).
-            if sum(_display_width(c) for c in _single) > _MAX_LINE_COLS:
-                lines.append("    다음 목표:")
-                # 둘째 줄도 32칸을 넘으면 등락률을 뺀다 (2027-01-01 — 큰 가격대)
-                if _line_width(f"    {_tp_part}") > _MAX_LINE_COLS:
-                    _tp_part = f"TP{tp_n + 1}  {_n}원"
-                lines.append(f"    {_tp_part}")
-            else:
-                lines.append(_single)
+            lines.append(f"  다음 목표: TP{tp_n + 1} {_fmt_krw(next_tp_krw)}원")
+            if _has_entry:
+                lines.append(_vs(next_tp_krw))
         else:
-            lines.append(f"    다음 목표:  TP{tp_n + 1} 계속 모니터링 중")
+            lines.append(f"  다음 목표: TP{tp_n + 1} 지켜보는 중")
         # 1차 목표 뒤 기준선 안내 (2027-01-01) — 손절가는 쓰지 않고 진입가만 알려 준다.
-        if breakeven and tp_n == 1 and entry_krw and entry_krw > 0:
-            lines.append(f"    기준선:  진입가 {_fmt_krw(entry_krw)}원")
+        if breakeven and tp_n == 1 and _has_entry:
+            lines.append(f"  기준선: 진입가 {_fmt_krw(entry_krw)}원")
     lines.append(_SEP)
     if post_url:
         lines.append(_source_line([post_url]))
-    return _finalize(lines)
+    return layout.hang(_finalize(lines))
 
 
 def render_volume_spike_alert(coin: str, multiplier: float,
@@ -1953,22 +1920,22 @@ def render_volume_spike_alert(coin: str, multiplier: float,
     글이 밴드에 합쳐졌으면 여러 개일 수 있음)."""
     lines = [
         _SEP,
-        f"🔥 <b>[거래량 급증]</b> <b>{html.escape(coin)}</b>",
-        f"    최근 1시간:  {current_bil:.1f}억  ({multiplier:.1f}x 급증)",
-        f"    20시간 평균:  {avg_bil:.1f}억",
+        f"<b>[거래량 급증]</b> <b>{html.escape(coin)}</b>",
+        f"  최근 1시간: {current_bil:,.1f}억",
+        f"  20시간 평균: {avg_bil:,.1f}억",
+        f"  평균 대비: {multiplier:.1f}배 급증",
     ]
     if cur_price_krw is not None:
         lines.extend(_cur_price_lines(cur_price_krw, change_rate_24h))
     if next_tp_krw:
         # 원화 표기는 타점 블록 _krw 관례와 동일 (1원 미만 소수 4자리)
-        _p = f"{next_tp_krw:,.0f}" if next_tp_krw >= 1 else f"{next_tp_krw:.4f}"
-        _n = f" ({tp_idx}/{tp_count}단계)" if tp_idx and tp_count else ""
-        lines.append(f"    다음 TP:  {_p}원{_n}")
+        _n = f"TP{tp_idx} " if tp_idx and tp_count else ""
+        lines.append(f"  다음 목표: {_n}{_krw_fmt(next_tp_krw)}원")
     lines.append(_SEP)
     _urls = [u for u in (post_urls or []) if u]
     if _urls:
         lines.append(_source_line(_urls))
-    return _finalize(lines)
+    return layout.hang(_finalize(lines))
 
 
 def _fmt_krw(v: float) -> str:
@@ -1999,10 +1966,9 @@ def render_oi_spike_alert(coin: str, prev_oi_usd: float, cur_oi_usd: float,
     동일한 형식의 출처 링크를 마지막 구분선 아래에 추가."""
     lines = [
         _SEP,
-        f"📈 <b>[선물 유입 급증]</b>",
-        f"    <b>{html.escape(coin)}</b>",
-        f"    1시간 전:  {_fmt_usd_notional(prev_oi_usd)}",
-        f"    지금:  {_fmt_usd_notional(cur_oi_usd)}  (1h {pct:+.1f}%)",
+        f"<b>[선물 유입 급증]</b> <b>{html.escape(coin)}</b>",
+        f"  1시간 전: {_fmt_usd_notional(prev_oi_usd)}",
+        f"  지금: {_fmt_usd_notional(cur_oi_usd)} ({pct:+.1f}%)",
     ]
     if current_krw:
         lines.extend(_cur_price_lines(current_krw, change_rate_24h))
@@ -2010,7 +1976,7 @@ def render_oi_spike_alert(coin: str, prev_oi_usd: float, cur_oi_usd: float,
     _urls = [u for u in (post_urls or []) if u]
     if _urls:
         lines.append(_source_line(_urls))
-    return _finalize(lines)
+    return layout.hang(_finalize(lines))
 
 
 # ── 역신호 확정/해제 경보 (S9, 2026-08-01 사용자 결정 Q1=B안/Q2=해제 있음) ──────
@@ -2038,30 +2004,32 @@ def render_reverse_confirm_alert(author: str, snaps: list) -> str:
     '<' 는 반드시 &lt; (parse_mode=HTML — 날 '<' 는 400 Can't parse entities)."""
     lines = [
         _SEP,
-        f"🔻 <b>[역신호 확정]</b> @{html.escape(author)}",
+        f"🔻 <b>[역신호 확정]</b>",
+        f"  @{html.escape(author)}",
         _SEP,
-        "2주 연속 E_LB &lt; 0 확인",
+        "  2주 연속 E_LB &lt; 0 확인",
     ]
     lines.extend(_reverse_snap_lines(snaps))
-    lines.append("이 작성자의 신호는 계속 알림드리지만")
-    lines.append("참고용으로 활용하세요.")
+    lines.append("  신호는 계속 알려 드립니다")
+    lines.append("  참고용으로만 활용하세요")
     lines.append(_SEP)
-    return "\n".join(lines)
+    return layout.hang("\n".join(lines))
 
 
 def render_reverse_release_alert(author: str, snaps: list) -> str:
     """역신호 해제 알림 (2주 연속 회복 시 1회 발송) — 확정 경보의 대칭."""
     lines = [
         _SEP,
-        f"✅ <b>[역신호 해제]</b> @{html.escape(author)}",
+        "✅ <b>[역신호 해제]</b>",
+        f"  @{html.escape(author)}",
         _SEP,
-        "2주 연속 E_LB ≥ 0 회복 확인",
+        "  2주 연속 E_LB ≥ 0 회복 확인",
     ]
     lines.extend(_reverse_snap_lines(snaps))
-    lines.append("역신호 확정 표시를 해제합니다.")
-    lines.append("(알림 발송은 확정 중에도 그대로였습니다)")
+    lines.append("  역신호 표시를 해제합니다")
+    lines.append("  알림은 계속 나가고 있었습니다")
     lines.append(_SEP)
-    return "\n".join(lines)
+    return layout.hang("\n".join(lines))
 
 
 def render_news_brief(coin_symbol: str, channel: str, summary: str,
@@ -2112,11 +2080,6 @@ def render_price_check_gap_alert(gap_minutes: float, threshold_minutes: float,
     else:
         cause = ("cron-job.org 주 경로와 GitHub schedule 백업이 모두 실패했을 수 있습니다 - "
                  "Actions 실행 이력을 확인하세요.")
-    lines = [
-        _SEP,
-        "🚨 <b>[가격체크 회차 정지 경고]</b>",
-        f"직전 회차 이후 공백 {gap_minutes:.0f}분 (임계 {threshold_minutes:.0f}분)",
-        cause,
-        _SEP,
-    ]
-    return "\n".join(lines)
+    return layout.box("<b>[가격체크 회차 정지 경고]</b>", [
+        f"직전 회차 이후 공백 {gap_minutes:.0f}분",
+        f"경고 기준: {threshold_minutes:.0f}분"], [cause])

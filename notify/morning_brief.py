@@ -25,7 +25,7 @@ import unicodedata
 from datetime import datetime
 
 from config import settings
-from notify import news_parse, telegram
+from notify import layout, news_parse, telegram
 from storage import db
 from utils.time_kst import KST, day_kst
 
@@ -53,7 +53,7 @@ _FNG_KR = telegram.FNG_KR
 
 # 캘린더 줄 포맷: display width 32 초과 시 kst 부분을 다음 줄로 분리
 _MACRO_LINE_MAX_W = 32
-_MACRO_INDENT = "   "  # 📅 + 공백 너비 보정(이모지=2, 공백=1 → 3칸)
+_MACRO_INDENT = layout.INDENT  # 📅 + 공백 너비 보정(이모지=2, 공백=1 → 3칸)
 
 
 def _display_width(text: str) -> int:
@@ -343,11 +343,11 @@ def _tp_hit_lines(conn, now: float) -> list:
         if entry and entry > 0 and 0 < best <= len(tps):
             pct = (tps[best - 1] - entry) / entry * 100
         if pct is not None:
-            lines.append(f"   {coin} {step} (진입 {pct:+.1f}%)")
+            lines.append(f"{layout.INDENT}{coin} {step} (진입 {pct:+.1f}%)")
         else:
-            lines.append(f"   {coin} {step}")
+            lines.append(f"{layout.INDENT}{coin} {step}")
     if len(folded) > _TP_BLOCK_MAX_LINES:
-        lines.append(f"   외 {len(folded) - _TP_BLOCK_MAX_LINES}건")
+        lines.append(f"{layout.INDENT}외 {len(folded) - _TP_BLOCK_MAX_LINES}건")
     return lines
 
 
@@ -718,20 +718,25 @@ def _fetch_all_krw(timeout: float) -> list:
         return []
 
 
-def _pack_line(prefix: str, tokens: list, max_w: int = 32, indent: str = "    ") -> list:
-    """토큰을 ' · ' 로 이어 32칸 안에서 줄을 나눈다. 둘째 줄부터는 들여쓰기."""
-    rows, cur = [], prefix
+def _pack_line(head: str, tokens: list, max_w: int = 31,
+               drop_lone: bool = False) -> list:
+    """머리줄 아래에 토큰을 ' · ' 로 이어 32칸 안에서 나눈다. 모든 내용 줄이 같은 열에서 시작하고,
+    마지막 줄에 토큰 하나만 남으면 윗줄에서 하나를 내려 짝을 맞춘다.
+    그래도 하나만 남으면 drop_lone 일 때 그 줄을 뺀다(상위 N 목록처럼 덜 보여 줘도 되는 경우)."""
+    indent = layout.body_indent(head)      # 제목 글자와 같은 위치에서 시작
+    rows, cur = [], []
     for tok in tokens:
-        bare = cur in (prefix, indent)
-        cand = cur + ("" if bare else " · ") + tok
-        if _display_width(cand) > max_w and not bare:
+        if cur and _display_width(indent + " · ".join(cur + [tok])) > max_w:
             rows.append(cur)
-            cur = indent + tok
-        else:
-            cur = cand
-    if cur.strip() and cur != prefix:
+            cur = []
+        cur.append(tok)
+    if cur:
         rows.append(cur)
-    return rows
+    if len(rows) > 1 and len(rows[-1]) == 1 and len(rows[-2]) >= 3:
+        rows[-1].insert(0, rows[-2].pop())
+    if drop_lone and len(rows) > 1 and len(rows[-1]) == 1:
+        rows.pop()
+    return [head] + [indent + " · ".join(r) for r in rows] if rows else []
 
 
 def _movers_lines(conn, now: float, timeout: float) -> list:
@@ -746,8 +751,8 @@ def _movers_lines(conn, now: float, timeout: float) -> list:
         rows.sort(key=lambda t: -t["chg"])
         top = rows[: int(settings.get("brief_movers_top_n") or 5)]
         if top:
-            out.extend(_pack_line("💪 강세 ", [
-                f"{html.escape(t['symbol'])} {t['chg'] * 100:+.0f}%" for t in top]))
+            out.extend(_pack_line("<b>강세 코인</b> (24시간)", [
+                f"{html.escape(t['symbol'])} {t['chg'] * 100:+.0f}%" for t in top], drop_lone=True))
     try:
         from monitor import announcements
         raw = json.loads(db.get_meta(conn, announcements.NEW_LISTING_META) or "[]")
@@ -755,7 +760,7 @@ def _movers_lines(conn, now: float, timeout: float) -> list:
         fresh = [html.escape(str(x["symbol"])) for x in raw if isinstance(x, dict)
                  and x.get("symbol") and now - float(x.get("at") or 0) < hrs * 3600]
         if fresh:
-            out.extend(_pack_line("🆕 업비트 신규 상장 ", list(dict.fromkeys(fresh))))
+            out.extend(_pack_line("🆕 업비트 신규 상장", list(dict.fromkeys(fresh))))
     except Exception as e:  # noqa: BLE001
         logger.warning("[brief] 신규 상장 줄 실패: %s", e)
     return out

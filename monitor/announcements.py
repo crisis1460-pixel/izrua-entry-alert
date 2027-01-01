@@ -39,7 +39,7 @@ from typing import Optional
 
 import requests
 
-from notify import telegram
+from notify import layout, telegram
 from storage import db
 
 logger = logging.getLogger("alert.announcements")
@@ -319,21 +319,17 @@ def render_risk_alert(title: str, symbols: list, expired: int,
 
     기존 엔트리 알림 양식(render_alert)은 건드리지 않는 별도 렌더러이고, 이 함수는
     순수 조립만 한다 — 발송 중복 방지는 호출부의 meta 이력이 담당."""
-    lines = [
-        _SEP,
-        "⚠️ <b>[업비트 리스크 공지]</b>",
-        f"대상: <b>{html.escape(' · '.join(symbols))}</b>",
-        html.escape(title),
-    ]
     if expired:
-        lines.append(f"→ 추적 중이던 레벨 {expired}건을 즉시 만료 처리했습니다.")
+        result = f"추적 중이던 레벨 {expired}건을 즉시 만료 처리했습니다."
     else:
-        lines.append("→ 만료할 대기 레벨은 없습니다(이미 터치·종결된 건만 보유).")
+        result = "만료할 대기 레벨은 없습니다(이미 터치·종결된 건만 보유)."
+    link = None
     if notice_id is not None:
         url = html.escape(_NOTICE_WEB_URL.format(id=notice_id), quote=True)
-        lines.append(f'<a href="{url}">공지 원문</a>')
-    lines.append(_SEP)
-    return "\n".join(lines)
+        link = f'<a href="{url}">공지 원문</a>'
+    return layout.box("<b>[업비트 리스크 공지]</b>", [
+        f"대상: <b>{html.escape(' · '.join(symbols))}</b>",
+        html.escape(title)], [result, link])
 
 
 def _dispatch(title: str, symbols: list, expired: int, nid,

@@ -1067,7 +1067,7 @@ check("RQ5: 대기 미측정 → 종전 문구(cron-job.org 의심)",
       "cron-job.org 주 경로" in _rq_old and "러너 배정 대기" not in _rq_old)
 _rq_new = _tg_rq.render_price_check_gap_alert(291, 120, queue_wait_min=287)
 check("RQ6: 대기 287분 → GitHub 러너 지연 원인 문구, cron-job.org 의심 문구 없음",
-      "러너 배정 대기 287분" in _rq_new and "githubstatus.com" in _rq_new
+      "러너 배정 대기 287분" in " ".join(_rq_new.split()) and "githubstatus.com" in _rq_new
       and "cron-job.org 주 경로" not in _rq_new)
 _rq_small = _tg_rq.render_price_check_gap_alert(291, 120, queue_wait_min=3)
 check("RQ7: 대기 3분(정상 범위) → 종전 문구 유지", "cron-job.org 주 경로" in _rq_small)

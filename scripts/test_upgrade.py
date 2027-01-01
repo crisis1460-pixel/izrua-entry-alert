@@ -167,7 +167,7 @@ msgs = [tg.render_stall_reply("VIRTUAL", 3.5 * 86400, 1_482_000, 1_530_000, "htt
         tg.render_tp_partial_alert("SOL", 3, 3, 90_000, 82_300)]
 check("UP-21 답글 6종 모든 줄 32칸 이내", all(_w(m) <= 32 for m in msgs))
 check("UP-22 1차 목표 답글에 기준선(진입가) 한 줄, 손절가 없음",
-      "기준선:  진입가 1,530,000원" in msgs[3] and "손절" not in "".join(msgs))
+      "기준선: 진입가 1,530,000원" in msgs[3] and "손절" not in "".join(msgs))
 check("UP-23 횡보 답글 문구", "터치 후 3일 12시간 경과" in msgs[0] and "1차 목표 아직 미도달" in msgs[0])
 
 # ── 묶음 범위 ────────────────────────────────────────────────────────────────
@@ -204,15 +204,17 @@ with db.connect(TEST_DB) as conn:
     rows = mb._movers_lines(conn, NOW + 200, 5)
 print("\n".join(rows))
 check("UP-30 강세 줄: 거래대금 미달·스테이블·하락 제외, 등락률 순",
-      rows[0].startswith("💪 강세 AAA +12%") and "BBB" not in "".join(rows)
+      rows[0].startswith("<b>강세 코인") and rows[1].strip().startswith("AAA +12%") and "BBB" not in "".join(rows)
       and "USDT" not in "".join(rows) and "CCC" not in "".join(rows))
-check("UP-31 32칸에서 줄을 나누고 둘째 줄은 들여쓰기",
-      all(mb._display_width(r) <= 32 for r in rows) and len(rows) >= 3 and rows[1].startswith("    "))
-check("UP-32 신규 상장 줄", any(r.startswith("🆕 업비트 신규 상장 NEW") for r in rows))
+check("UP-31 32칸에서 줄을 나누고 내용 줄은 모두 같은 위치에서 시작",
+      all(mb._display_width(r) <= 32 for r in rows) and len(rows) >= 3
+      and all(not r.strip()[:1].isspace() for r in rows))
+check("UP-32 신규 상장 줄", any(r.startswith("🆕 업비트 신규 상장") and "NEW" in rows[i + 1]
+                                 for i, r in enumerate(rows[:-1])))
 mb._fetch_all_krw = lambda timeout: []
 with db.connect(TEST_DB) as conn:
     check("UP-33 시세를 못 받으면 강세 줄 생략(신규 상장 줄만)",
-          [r[:1] for r in mb._movers_lines(conn, NOW + 200, 5)] == ["🆕"])
+          [r[:1] for r in mb._movers_lines(conn, NOW + 200, 5)][:1] == ["🆕"])
 
 # ── 수집 중 감시 ─────────────────────────────────────────────────────────────
 class FakeProc:

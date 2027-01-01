@@ -3079,8 +3079,8 @@ check("VS4 밴드 내 + 9.0x 급증 - 알림 발송·발송표식",
       len(sent_messages) == sent_before_vs + 1 and _vs_row("KRW-VSA")["alerted"] == 1
       and "거래량 급증" in _vs_msg and "VSA" in _vs_msg)
 check("VS4b 새 지표 렌더 - 최근 1시간/20시간 평균 라벨",
-      tg._truncate_line("    최근 1시간:  9.0억  (9.0x 급증)") in _vs_msg
-      and "20시간 평균:  1.0억" in _vs_msg
+      "최근 1시간: 9.0억" in _vs_msg and "평균 대비: 9.0배 급증" in _vs_msg
+      and "20시간 평균: 1.0억" in _vs_msg
       and "24h" not in _vs_msg and "7일" not in _vs_msg)
 check("VS4c TP 스냅샷 없는 행(NULL) - TP 행 생략", "TP:" not in _vs_msg)
 
@@ -3208,7 +3208,7 @@ check("VS12 재터치 합집합 밴드 - 같은 회차 삭제 없이 급증 알�
       _vs_row("KRW-VSR") is not None and _vs_row("KRW-VSR")["alerted"] == 1
       and "KRW-VSR" in _vs_calls and "거래량 급증" in sent_messages[-1])
 check("VS12b TP 스냅샷 - 재터치 합집합(과도기: tps_krw 없음→scalar 보존) TP1 폴백 렌더",
-      "다음 TP:  11,500원 (1/3단계)" in sent_messages[-1])
+      "다음 목표: TP1 11,500원" in sent_messages[-1])
 
 # VS13: 다음 TP 동적 선정 (2026-07-31 2차) — tps_krw 스냅샷이 있으면 알림 시점
 # 현재가 바로 위의 TP 를 (k/N단계)로 표시. cur 10,500 → 2단계 TP 11,000 선택
@@ -3222,7 +3222,7 @@ _vs_vol["val"] = {"last_60m": 9e8, "avg_20h": 1e8}
 _vs_run({"KRW-VST": 10500.0})
 check("VS13 다음 TP 동적 선정 - 현재가 위 2단계 TP 표시",
       _vs_row("KRW-VST")["alerted"] == 1
-      and "다음 TP:  11,000원 (2/3단계)" in sent_messages[-1])
+      and "다음 목표: TP2 11,000원" in sent_messages[-1])
 
 # VS14: 2인검토 B-1 — 감시창(72h)을 넘겼지만 아직 prune 전인 미발송 행에 재터치
 # 가 오면 활성 분기(타이머 비갱신)가 아니라 전면 리셋이어야 한다. 안 그러면

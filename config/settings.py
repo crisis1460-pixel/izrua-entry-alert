@@ -74,7 +74,7 @@ SETTINGS = {
     # 모닝 브리핑 추가 줄 (2027-01-01): 전날 강했던 원화 코인 · 업비트 신규 상장.
     # 진입가 글이 없는 코인은 봇이 전혀 보여 주지 못하던 공백을 메운다.
     "brief_movers_enabled": True,
-    "brief_movers_top_n": 5,
+    "brief_movers_top_n": 6,
     "brief_movers_min_value_krw": 5_000_000_000,   # 24시간 거래대금 50억 미만은 제외
     "brief_movers_exclude": ["USDT", "USDC", "DAI", "TUSD", "USD1", "USDE", "FDUSD", "PYUSD"],
     "brief_new_listing_hours": 36,

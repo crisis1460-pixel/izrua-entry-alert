@@ -21,8 +21,8 @@ from notify import morning_brief as mb  # noqa: E402
 from scripts import send_alert_preview as base  # noqa: E402
 from scripts import watchdog  # noqa: E402
 
-NOTICE = ("🧪 고도화 테스트 — 실제 알림 아님\n"
-          "아래는 오늘 새로 생긴 메시지 예시입니다")
+NOTICE = ("<b>줄맞춤 수정본 테스트</b>\n"
+          "실제 알림이 아닌 예시입니다")
 URL = base.REP["post_url"]
 
 
@@ -37,7 +37,7 @@ def build() -> list:
     """[(라벨, 본문, 소리, 답글 여부)] — 답글 여부가 True 면 예시 터치 알림에 답글로 붙는다."""
     now = time.time()
     e = base.REP["entry_usd"] * base.USDT_KRW
-    out = [("예시 터치 알림(기존 양식)", base.render(), "high", False),
+    out = [("터치 알림(양식 그대로)", base.render(), "high", False),
            ("답글 · 2차 진입가", telegram.render_second_entry_reply("XRP", e * 0.96, e * 0.958, URL), "low", True),
            ("답글 · 1차 목표 도달", telegram.render_tp_partial_alert(
                "XRP", 1, 2, base.REP["tp_usd"] * base.USDT_KRW, e, post_url=URL,
@@ -51,7 +51,7 @@ def build() -> list:
         conn = None
     if conn is not None:
         from monitor import upbit
-        for name, arg in (("watch", ""), ("health", ""), ("mute", ""), ("help", "")):
+        for name, arg in (("watch", ""), ("health", ""), ("mute", ""), ("quiet", ""), ("help", "")):
             try:
                 body = commands._reply_for(conn, now, name, arg, upbit.fetch_prices)
                 out.append((f"명령 답장 · /{name}", body, "low", False))
@@ -64,7 +64,7 @@ def build() -> list:
         except Exception as ex:  # noqa: BLE001
             print(f"브리핑 예시 생략: {type(ex).__name__}: {ex}")
         conn.close()
-    out.append(("봇 멈춤 경보(45분 넘게 회차가 없을 때)", watchdog.render_alert(52.0, now - 52 * 60),
+    out.append(("봇 멈춤 경보", watchdog.render_alert(52.0, now - 52 * 60),
                 "low", False))
     return out
 
@@ -83,7 +83,7 @@ def main(argv=None) -> int:
     parent = None
     for label, body, urgency, is_reply in items:
         time.sleep(1.2)
-        text = body if parent is None else f"🧪 <b>{label}</b>\n{body}"
+        text = f"<b>예시 · {label}</b>\n{body}"
         mid = telegram.send(text, urgency=urgency if parent is None else "low",
                             reply_to_message_id=parent if is_reply else None)
         ok = ok and bool(mid)

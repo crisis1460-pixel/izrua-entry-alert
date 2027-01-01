@@ -155,9 +155,9 @@ try:
     check("D1 10분 전 회차 → 정상, 발송 없음", rc == 0 and not _sent and "정상" in out)
     rc, out = run_main(50)
     check("D2 50분 전 → 경보 1건", rc == 0 and len(_sent) == 1)
-    check("D3 문구: 몇 분 전 + 'GitHub Actions 확인 필요', 3줄 이내",
+    check("D3 문구: 몇 분 전 + 'GitHub Actions 확인 필요', 4줄 이내",
           "50분 전" in _sent[0] and "GitHub Actions 확인 필요" in _sent[0]
-          and len(_sent[0].splitlines()) <= 3)
+          and len(_sent[0].splitlines()) <= 4)
     rc, out = run_main(120)
     check("D4 120분 전(억제 구간) → 발송 없음, Actions 경고 줄은 남김",
           rc == 0 and not _sent and "::warning::" in out and "억제" in out)

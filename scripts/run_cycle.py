@@ -680,7 +680,9 @@ def _check_audit_dump_stale(db_path: str, now: float) -> None:
             db.set_meta(conn, _META_DUMP_STALE_WARNED, day)
     except Exception:  # noqa: BLE001
         return
-    text = f"⚠️ 감사 덤프 정체: {(now - last_ts) / 3600:.0f}시간 미갱신"
+    from notify import layout
+    text = layout.hang("⚠️ <b>[감사 덤프 정체]</b>\n"
+            f"  {(now - last_ts) / 3600:.0f}시간째 갱신되지 않음")
     try:
         telegram.send(text)
         logger.warning("[정체감시] 감사 덤프 정체 경고 발송(%.0fh 미갱신)", (now - last_ts) / 3600)
