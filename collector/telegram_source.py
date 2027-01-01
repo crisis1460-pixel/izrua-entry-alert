@@ -438,6 +438,40 @@ _LEVERAGE_BASE = re.compile(r"^[0-9]{1,3}X$")
 _QUOTE_ONLY = {"USDT", "USDC", "BUSD", "USD"}
 
 
+# ── 시그널 카드 라벨 정리·결과 글 판별 (2027-01-01 채널 확대) ─────────────────
+# "Entry 1 - 0.000369 (50%)" · "Targets - 0.466 - 0.45" 처럼 라벨과 값 사이에 대시를 쓰는
+# 채널은 추출기가 "1 - 0.000369" 를 가격 범위로 읽어 진입가가 0.5 가 된다(실측: VTHO).
+# 라벨 뒤 대시만 콜론으로 바꾼다. 값 사이의 대시(범위·사다리)는 건드리지 않는다.
+_LABEL_NUM_DASH = re.compile(r"\b(Entry|Target|TP|Buy)\s*(\d)\s*[-–—]\s*(?=\$?\d)", re.I)
+_LABEL_DASH = re.compile(
+    r"\b(Targets?|Take\s*Profits?|Stop\s*loss|Stoploss|SL|Entry|Entries|Lev(?:erage)?)\s+[-–—]\s+(?=\S)",
+    re.I)
+# 지난 거래 후기: "#STRK 4H Update ✅ TP1 hit … from our $0.0460-$0.0485 buy zone" 같은 글은
+# 진입·목표 숫자를 다 갖고 있어 타점으로 잘못 읽힌다(실측 2건).
+_RESULT_HEAD = re.compile(
+    r"✅|\bupdate\b|\bdone\b|\bsmashed\b|\bplayed\b|\bhit\b|\bbooked?\b|\bprofits?\b|\bgain\b",
+    re.I)
+_RESULT_BODY = re.compile(
+    r"\bworked\s+out\b|\bfrom\s+our\b[^.\n]{0,40}\b(?:buy|entry|call)\b"
+    r"|\bTP\s*\d?\s*(?:\([^)\n]*\)\s*)?hit\b|\btarget\s+done\b", re.I)
+
+
+def normalize_signal_text(text: str) -> str:
+    """라벨 뒤 대시를 콜론으로 ("Entry 1 - 0.482" → "Entry1: 0.482")."""
+    if not text:
+        return text or ""
+    out = _LABEL_NUM_DASH.sub(lambda m: f"{m.group(1)}{m.group(2)}: ", text)
+    return _LABEL_DASH.sub(lambda m: f"{m.group(1)}: ", out)
+
+
+def looks_like_result(text: str) -> bool:
+    """지난 거래 결과·후기 글인가(첫 줄의 결과 어휘, 또는 본문의 후기 문형)."""
+    if not text:
+        return False
+    head = text.strip().split("\n", 1)[0]
+    return bool(_RESULT_HEAD.search(head) or _RESULT_BODY.search(text))
+
+
 def match_symbol(text: str, symbols) -> Optional[str]:
     """본문에서 유니버스 심볼을 찾아 '정확히 하나'면 그 심볼을, 아니면 None 을 반환.
 

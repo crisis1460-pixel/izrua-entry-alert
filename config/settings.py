@@ -116,8 +116,20 @@ SETTINGS = {
     # SUSPECT 판정(SL HIT 게시 이력 미확인, 105K 구독·2018~ 운영, Entry/다단
     # TP/SL 포맷 완비, Upbit 겹침 ~60% LSK/UNI/XRP/ETH/ARB/SOL/AAVE/TRX/WLD).
     # 편입 후 2주 실측 (SL HIT 게시 여부·발송량·터치 도달률) 관찰 필요.
+    # 2027-01-01 채널 3곳 추가 (대표 승인 "추가해", 총 7채널). 텔레그램 약 500곳을
+    # t.me/s 로 직접 확인한 결과: 기존 4곳은 11-16~17 이후 가격 신호가 없고(같은 양식의
+    # 다른 무료 채널 4곳도 같은 날 멈춤), 글로 된 롱 타점을 꾸준히 올리는 곳은 아래뿐.
+    # · officialcryptoprotraders — 30일 매수 59건, 알트 스윙, 손절("SL GONE")도 게시
+    # · CryptoSignals — 30일 11건 중 롱 7건, 4시간봉. 신호 직후 "Smashed TP1" 이 붙은
+    #   2건이 있어 telegram_hype_window_sec 로 거른다
+    # · altfinsofficial — 깔끔한 롱 타점 한 달 1~4건(주식·외환 글은 심볼 매칭에서 탈락)
+    # 기존 4곳은 뉴스 입력원으로 남긴다.
     "telegram_source_channels": ["BitmexSignalsFee", "cryptosignals0rg",
-                                  "wolfoftrading", "BitcoinBullets"],
+                                  "wolfoftrading", "BitcoinBullets",
+                                  "officialcryptoprotraders", "CryptoSignals",
+                                  "altfinsofficial"],
+    # 신호 글 뒤 이 시간 안에 같은 코인의 "목표 달성" 글이 붙으면 그 신호를 버린다(0=끔).
+    "telegram_hype_window_sec": 1800,
     "telegram_source_sleep_sec": 5.0,    # 채널당 요청 간격. 비공식 경로라 TradingView
                                           # 페이싱(5.0)보다 느슨하게 가지 않는다.
     "telegram_source_max_posts": 20,     # 채널당 채택 상한(1페이지가 20건 — 실측)
@@ -628,13 +640,26 @@ SETTINGS = {
     # TradingView 주기 전역 예산
     # 2026-12-01 20→30: 목록 본문 500자 잘림 보강(아래)이 같은 예산을 쓴다. 상세 1회 ≈ 2초라
     # 30회여도 9.5분 수집 예산의 ~10%(심볼 4개분). 강등 폭주 방어 상한 역할은 그대로.
-    "tv_cycle_detail_budget": 30,
+    # 2027-01-01 30→50: 전체 글 피드(tv_feed_*)가 회차당 최대 20회를 먼저 쓴다.
+    "tv_cycle_detail_budget": 50,
     # 목록 본문 잘림 보강 — TradingView 목록 description 이 500자에서 잘려 오면(11월 초~)
     # 롱/방향 미표시 새 글만 상세 페이지에서 전문을 받는다. 심볼당 상한(0=끔).
     "tv_list_desc_cap": 500,
     "tv_trunc_detail_per_symbol": 8,     # 12-01 6→8: BTC·ETH 처럼 하루 새 글이 많은 심볼 유실 완화
     "tv_detail_checked_keep_days": 9,    # 한 번 연 URL 기억 기간(수집 연령 7일 + 여유)
-    "tv_cycle_profile_budget": 10,
+    "tv_cycle_profile_budget": 20,       # 01-01 10→20: 피드로 새 작성자가 늘고, 팔로워 하한 판정에 필요
+    # ── TradingView 전체 글 피드 (2027-01-01 수집처 확대) ──────────────────────
+    # /api/v1/ideas/?market=crypto&sort=recent — 암호화폐 글 전체를 최신순으로 준다
+    # (페이지당 20건, 하루 약 220건 → 4시간에 약 37건이라 2페이지면 회차 사이 글을 덮는다).
+    # 언어판(tr·ru)은 하루 10건 안팎이라 1페이지. [언어, 페이지수] 순서대로 조회.
+    # 요청 수: 목록 4회 + 상세 최대 tv_feed_detail_budget 회. 0/빈 목록이면 끔.
+    "tv_feed_enabled": True,
+    "tv_feed_locales": [["en", 2], ["tr", 1], ["ru", 1]],
+    "tv_feed_page_sleep_sec": 4.0,
+    "tv_feed_detail_budget": 20,
+    # 팔로워 하한 (2027-01-01 대표 결정). TradingView 작성자 팔로워가 이 값 미만이면
+    # 수집·알림에서 제외. 팔로워를 모르면 통과. 0=끔.
+    "collect_min_followers": 30,
 
     # 텔레그램 소스 차단 쿨다운 (초)
     "telegram_source_block_cooldown_sec": 1800.0,

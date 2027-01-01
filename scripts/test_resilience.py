@@ -107,6 +107,9 @@ from config import settings
 # 실행 시각에 따라 레거시↔신규로 뒤바뀐다(11:48 이후 실행 시 7건 실패, CI eb42c19b7).
 # 테스트 전역에서는 먼 미래로 고정해 픽스처를 레거시로 취급하고, 신규 레벨 규칙은
 # ARM7~ 이 meta.arming_since 를 직접 심어 검증한다.
+# 전체 글 피드는 실제 TradingView 를 때리므로 여기선 끈다(검증은 test_sources.py)
+settings.SETTINGS["tv_feed_enabled"] = False
+settings.SETTINGS["telegram_source_sleep_sec"] = 0   # 채널 간 대기만 생략(응답은 목)
 settings.SETTINGS["watch_arming_since_ts"] = 9e12
 
 _cg_handler = _ListLogHandler()

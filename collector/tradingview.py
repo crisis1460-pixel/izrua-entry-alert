@@ -735,7 +735,6 @@ def fetch_ideas(symbol: str, timeout: float, max_age_hours: Optional[float] = No
 
 def _fetch_ideas_impl(symbol: str, timeout: float, max_age_hours: Optional[float],
                       max_detail_fetch: int) -> List[dict]:
-    global _cycle_detail_used
     ideas: List[dict] = []
     for idx, ticker in enumerate(_candidate_tickers(symbol)):
         # 첫 후보(USDT)는 크립토 확정이지만, 폴백 후보(USD)는 전혀 다른 자산
@@ -749,6 +748,17 @@ def _fetch_ideas_impl(symbol: str, timeout: float, max_age_hours: Optional[float
     if not ideas:
         return []
 
+    return _finish_ideas(ideas, symbol, timeout, max_age_hours, max_detail_fetch,
+                         _TRUNC_SYMBOL_BUDGET)
+
+
+def _finish_ideas(ideas: List[dict], symbol: str, timeout: float,
+                  max_age_hours: Optional[float], max_detail_fetch: int,
+                  trunc_budget_cfg: int) -> List[dict]:
+    """목록에서 얻은 글의 공통 마무리: 중복 제거 → 상세 보강(강등·잘림) → 잘림 표시 →
+    연령 필터 → 정렬. 심볼별 수집과 전체 글 피드(2027-01-01)가 함께 쓴다.
+    symbol 은 로그 라벨, trunc_budget_cfg 는 이 호출의 잘림 보강 상한."""
+    global _cycle_detail_used
     # url 기준 중복 제거 (경로 폴백/재수집 대비)
     seen, unique = set(), []
     for i in ideas:
@@ -761,7 +771,7 @@ def _fetch_ideas_impl(symbol: str, timeout: float, max_age_hours: Optional[float
     # ① 종전 강등 보강(본문 없음·시각 없음·boundary)을 원래 순서로 먼저 — 예산 우선권 유지.
     # ② 잘림 보강(2026-12-01)은 그 뒤 최신 글부터.
     budget = max(0, int(max_detail_fetch or 0))
-    trunc_budget = max(0, _TRUNC_SYMBOL_BUDGET)
+    trunc_budget = max(0, int(trunc_budget_cfg or 0))
     _now0 = time.time()
     plan = [(i, False) for i in ideas if _needs_detail(i)][:budget]
     _planned = {id(i) for i, _ in plan}
@@ -818,7 +828,7 @@ def _fetch_ideas_impl(symbol: str, timeout: float, max_age_hours: Optional[float
     # 아직 잘린 채인 글 표시 — 호출부가 저장하지 않는다(12-01 리뷰: 잘린 본문으로 다시 저장하면
     # 전문으로 얻은 TP·손절을 다음 회차에 지우거나, 숫자 중간에서 잘린 진입가로 중복 레벨이 생긴다).
     for idea in ideas:
-        if not idea.pop("_full_text", False) and _TRUNC_SYMBOL_BUDGET > 0 and _is_truncated(idea):
+        if not idea.pop("_full_text", False) and _LIST_DESC_CAP > 0 and _is_truncated(idea):
             idea["truncated"] = True
 
     # 시각 재계산 + 내부 마킹 제거
@@ -836,6 +846,98 @@ def _fetch_ideas_impl(symbol: str, timeout: float, max_age_hours: Optional[float
     # recent 정렬도 엄밀한 시간 역순이 아님(실측 24건 중 3건 이탈) → 자체 정렬
     ideas.sort(key=lambda i: i["published_at"] or 0.0, reverse=True)
     return ideas
+
+
+# ── 전체 글 피드 (2027-01-01) ─────────────────────────────────────────────
+# 심볼별 조회는 업비트 원화 310개를 12~18초 간격으로 돌아 한 바퀴에 하루 넘게 걸리고,
+# 다른 거래소 티커(OKX·BYBIT·.P)로 올린 글은 심볼 라우트에 따라 빠진다. 이 목록은
+# 암호화폐 글 전체를 최신순 한 줄기로 준다(2027-01-01 실측: 페이지당 20건, 하루 약 220건,
+# 아이템 스키마는 심볼 목록과 동일, 본문은 같은 500자 잘림). 언어판(tr·ru)도 같은 경로.
+_FEED_HOSTS = {"en": "https://www.tradingview.com", "tr": "https://tr.tradingview.com",
+               "ru": "https://ru.tradingview.com", "kr": "https://kr.tradingview.com",
+               "jp": "https://jp.tradingview.com", "cn": "https://cn.tradingview.com",
+               "tw": "https://tw.tradingview.com"}
+_FEED_SKIP_EXCHANGES = frozenset({"CRYPTOCAP"})   # 점유율·시총 지수(BTC.D, TOTAL3 …)
+
+
+def _feed_item_to_idea(item: dict, now: float, locale: str) -> Optional[dict]:
+    if not isinstance(item, dict):
+        return None
+    if item.get("is_script") or item.get("is_education") or item.get("is_video"):
+        return None   # 지표 스크립트·교육 글·영상은 타점 글이 아니다
+    sym = item.get("symbol") if isinstance(item.get("symbol"), dict) else {}
+    if not _is_crypto_symbol(sym) or sym.get("type") == "index":
+        return None
+    if _as_str(sym.get("exchange")).upper() in _FEED_SKIP_EXCHANGES:
+        return None
+    short = _as_str(sym.get("short_name")).upper()
+    if not short:
+        return None
+    base = _base_of(short)
+    if not base or base == short and not short.isalnum():
+        return None
+    idea = _item_to_idea(item, base, now)
+    if idea:
+        idea["locale"] = locale
+    return idea
+
+
+def fetch_market_feed(timeout: float, locale: str = "en", pages: int = 1,
+                      page_sleep_sec: float = 4.0) -> Tuple[List[dict], bool]:
+    """암호화폐 글 전체 목록(최신순) → (ideas, blocked). idea["symbol"] 은 코인 기호
+    ('BTCUSDT.P' → 'BTC'), idea["locale"] 은 언어판. 상세 보강은 finish_feed_ideas 가 한다.
+    실패·차단은 예외 없이 지금까지 모은 것만 돌려준다."""
+    host = _FEED_HOSTS.get(locale)
+    out: List[dict] = []
+    if not host:
+        return out, False
+    try:
+        for page in range(1, max(1, int(pages or 1)) + 1):
+            if is_blocked():
+                return out, True
+            if page > 1:
+                time.sleep(max(0.0, page_sleep_sec))
+            url = f"{host}/api/v1/ideas/?market=crypto&sort=recent"
+            if page > 1:
+                url += f"&page={page}"
+            text, blocked, _nf = _get(url, timeout, max_retry=2)
+            if blocked:
+                return out, True
+            if not text:
+                break
+            try:
+                data = json.loads(text)
+            except (json.JSONDecodeError, ValueError):
+                logger.warning("[tv] 전체 글 피드(%s) 응답이 JSON 이 아님 - 중단", locale)
+                break
+            items = data.get("results") if isinstance(data, dict) else None
+            if not isinstance(items, list) or not items:
+                break
+            now = time.time()
+            for it in items:
+                try:
+                    idea = _feed_item_to_idea(it, now, locale)
+                except Exception as e:  # noqa: BLE001 - 아이템 1건 격리
+                    logger.warning("[tv] 피드 아이템 1건 파싱 실패 - 스킵: %s", e)
+                    continue
+                if idea:
+                    out.append(idea)
+            if not (isinstance(data, dict) and data.get("next")):
+                break
+    except Exception as e:  # noqa: BLE001
+        logger.warning("[tv] 전체 글 피드(%s) 예상외 오류 - 모은 것만 반환: %s", locale, e)
+    logger.info("[tv] 전체 글 피드(%s): %d건", locale, len(out))
+    return out, False
+
+
+def finish_feed_ideas(ideas: List[dict], timeout: float, max_age_hours: Optional[float],
+                      trunc_budget: int) -> List[dict]:
+    """피드 글의 잘린 본문을 상세에서 받아 온다(주기 전역 상세 예산을 함께 쓴다)."""
+    try:
+        return _finish_ideas(list(ideas), "feed", timeout, max_age_hours, 0, trunc_budget)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("[tv] 피드 상세 보강 실패 - 빈 결과: %s", e)
+        return []
 
 
 _FOLLOWERS_PATTERNS = (  # izrua_watcher 실전 검증 정규식

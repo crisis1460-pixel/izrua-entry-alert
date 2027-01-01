@@ -31,6 +31,7 @@ from collector import coingecko, telegram_source, tradingview, watcher_stats
 from collector.extractor import (judgment_window_hours, nonsetup_reason, parse_setup,
                                  parse_timeframe_hours)
 from collector.grading import calculate_grade_with_breakdown
+from collector.locale_terms import to_english_labels
 from config import settings
 from notify import news_brief, telegram
 from storage import db
@@ -336,6 +337,15 @@ def _ingest_idea(conn, coin: dict, idea: dict, author_stats: dict, timeout: floa
         followers = _db_followers if _db_followers is not None else idea.get("author_followers")
         if followers is None and lookup_followers and idea.get("author"):
             followers = tradingview.fetch_author_followers(idea["author"], timeout)
+        # 팔로워 하한 (2027-01-01 대표 결정 "팔로워 너무 적으면 제외", 기준 30명).
+        # 근거: 09-28 이후 확정 터치 215건 중 30명 미만은 63건 중 6건 도달(10%),
+        # 그 위 구간은 17~33%. 팔로워를 모르는 글(조회 예산 소진·텔레그램)은 통과.
+        _min_f = settings.get("collect_min_followers") or 0
+        if (source == "tradingview" and _min_f and followers is not None
+                and followers < _min_f):
+            if skip_counts is not None:
+                skip_counts["low_follower"] = skip_counts.get("low_follower", 0) + 1
+            return True, False
         # 작성자 실적 가점 (2026-08-01 S10 v3 안2) — 자기 DB 종결 실적을 채점 직전
         # 조회해 전달. 콜드스타트(n<5)는 grading 쪽 게이트가 0점(중립) 처리.
         closed_n, closed_hits = db.author_closed_stats(conn, idea.get("author"))
@@ -483,6 +493,85 @@ def _collect_rss_news(conn, universe: list, timeout: float) -> tuple:
     return n_items, n_queued
 
 
+def _tg_hyped_urls(posts: list, known: list) -> set:
+    """같은 코인의 결과 글("Smashed TP1 ✅")이 30분 안에 뒤따른 신호 글의 URL 집합.
+    신호와 달성 글을 거의 동시에 올리는 사후 게시를 거른다(2027-01-01 실측:
+    CryptoSignals 11건 중 2건). 시각을 모르는 글은 판단하지 않는다."""
+    win = float(settings.get("telegram_hype_window_sec") or 0)
+    if win <= 0:
+        return set()
+    rows = []
+    for p in posts:
+        try:
+            text = f"{p.get('title') or ''}\n{p.get('description') or ''}"
+            sym = telegram_source.match_symbol(text, known)
+            rows.append((sym, p.get("published_at"), telegram_source.looks_like_result(text),
+                         p.get("url")))
+        except Exception:  # noqa: BLE001
+            continue
+    out = set()
+    for sym, ts, is_res, url in rows:
+        if not sym or is_res or not ts or not url:
+            continue
+        for sym2, ts2, is_res2, _u in rows:
+            if is_res2 and sym2 == sym and ts2 and 0 <= ts2 - ts <= win:
+                out.add(url)
+                break
+    return out
+
+
+def _collect_tv_feed(conn, universe: list, author_stats: dict, timeout: float,
+                     max_age_hours, skip_counts: dict = None):
+    """TradingView 전체 글 피드(영어 + 언어판) 수집. 반환 (글수, 셋업수, 신규수, 연 URL 목록).
+
+    심볼별 루프 '앞'에서 돈다: 새 글을 올라온 회차에 바로 잡기 위함(심볼 루프는 310개를
+    한 바퀴 도는 데 하루 넘게 걸려, 그 사이 진입가에 먼저 닿으면 놓친다). 같은 글을 심볼
+    루프가 다시 만나도 signal_key 가 같아 중복 행은 생기지 않는다. 실패는 전부 격리."""
+    if not settings.get("tv_feed_enabled"):
+        return 0, 0, 0, []
+    by_symbol = {u["symbol"]: u for u in universe}
+    if skip_counts is None:
+        skip_counts = {}
+    page_sleep = float(settings.get("tv_feed_page_sleep_sec") or 4.0)
+    picked = []
+    n_posts = 0
+    for k, (locale, pages) in enumerate(settings.get("tv_feed_locales") or []):
+        if tradingview.is_blocked():
+            break
+        if k > 0:
+            time.sleep(page_sleep)
+        ideas, blocked = tradingview.fetch_market_feed(timeout, locale, pages, page_sleep)
+        n_posts += len(ideas)
+        for idea in ideas:
+            if idea.get("symbol") not in by_symbol:
+                continue    # 업비트 원화 마켓에 없는 코인
+            if idea.get("direction") == "short" and not settings.get("collect_short_enabled"):
+                continue    # 숏 태그 글은 상세 예산을 쓰기 전에 버린다
+            picked.append(idea)
+        if blocked:
+            break
+    if not picked:
+        return n_posts, 0, 0, []
+    ideas = tradingview.finish_feed_ideas(
+        picked, timeout, max_age_hours, int(settings.get("tv_feed_detail_budget") or 0))
+    visited = tradingview.pop_detail_visited()
+    n_setup = n_new = 0
+    for idea in ideas:
+        if idea.get("truncated"):
+            continue        # 본문이 잘린 채인 글은 저장하지 않는다(다음 회차에 전문을 받는다)
+        if idea.get("locale") and idea["locale"] != "en":
+            idea = dict(idea)
+            idea["title"] = to_english_labels(idea.get("title") or "")
+            idea["description"] = to_english_labels(idea.get("description") or "")
+        had_setup, is_new = _ingest_idea(conn, by_symbol[idea["symbol"]], idea, author_stats,
+                                         timeout, skip_counts=skip_counts)
+        n_setup += 1 if had_setup else 0
+        n_new += 1 if is_new else 0
+    logger.info("[tv] 전체 글 피드: 글 %d건 → 대상 %d건 → 셋업 %d건 → 신규 %d건 (상세 %d회)",
+                n_posts, len(picked), n_setup, n_new, len(visited))
+    return n_posts, n_setup, n_new, visited
+
+
 def _collect_telegram(conn, universe: list, author_stats: dict, timeout: float,
                       max_age_hours, skip_counts: dict = None):
     """공개채널 화이트리스트를 돌며 글을 수집·저장. 반환 (글수, 셋업수, 신규수).
@@ -529,6 +618,7 @@ def _collect_telegram(conn, universe: list, author_stats: dict, timeout: float,
         posts = telegram_source.fetch_posts(
             channel, timeout, max_age_hours=max_age_hours, max_posts=max_posts)
         n_posts += len(posts)
+        _hyped = _tg_hyped_urls(posts, known)
         for post in posts:
             # 글 1건 격리는 TradingView 루프와 동일 원칙 — 심볼 해석 실패는 예외가
             # 아니라 '해당 없음'이라 조용히 넘긴다(시황글·잡담이 대부분일 것).
@@ -547,8 +637,16 @@ def _collect_telegram(conn, universe: list, author_stats: dict, timeout: float,
                 except Exception as e:  # noqa: BLE001
                     logger.warning("[tg] %s 이름/시장 뉴스 실패(무시): %s", channel, e)
                 continue
+            _raw = f"{post.get('title') or ''}\n{post.get('description') or ''}"
+            if telegram_source.looks_like_result(_raw) or post.get("url") in _hyped:
+                # 지난 거래 후기, 또는 게시 30분 안에 "목표 달성"이 붙은 신호(사후 게시 의심).
+                skip_counts["tg_result"] = skip_counts.get("tg_result", 0) + 1
+                continue
+            _sig = dict(post)
+            _sig["title"] = telegram_source.normalize_signal_text(post.get("title") or "")
+            _sig["description"] = telegram_source.normalize_signal_text(post.get("description") or "")
             had_setup, is_new = _ingest_idea(
-                conn, by_symbol[symbol], post, author_stats, timeout,
+                conn, by_symbol[symbol], _sig, author_stats, timeout,
                 source="telegram", lookup_followers=False, skip_counts=skip_counts)
             n_setup += 1 if had_setup else 0
             n_new += 1 if is_new else 0
@@ -768,6 +866,22 @@ def main() -> int:
         # 중간 커밋 주기 (2026-07-27 교차감사 M1). 0/음수 설정도 최소 1로 막아
         # "커밋이 영영 안 도는" 설정 실수를 구조적으로 불가능하게 한다.
         commit_every = max(1, int(settings.get("collect_commit_every_symbols")))
+
+        # ── 전체 글 피드 (2027-01-01) — 심볼 루프보다 먼저, 실패 격리 ──
+        try:
+            f_posts, f_setup, f_new, f_visited = _collect_tv_feed(
+                conn, universe, author_stats, timeout, max_age_h, skip_counts=skip_counts)
+            n_posts += f_posts
+            n_setup += f_setup
+            n_new += f_new
+            if f_visited:
+                n_detail_full += len(f_visited)
+                for _u in f_visited:
+                    detail_checked[_u] = time.time()
+                db.set_meta(conn, _TV_DETAIL_CHECKED_META, json.dumps(detail_checked))
+            conn.commit()
+        except Exception as e:  # noqa: BLE001
+            logger.warning("[tv] 전체 글 피드 수집 실패(무시): %s", e)
 
         stopped_at = None
         for i, coin in enumerate(universe):

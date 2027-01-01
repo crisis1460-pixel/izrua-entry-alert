@@ -602,6 +602,14 @@ def magnify_order(ticker: str, scan_from: float, c_end: float,
     return None
 
 
+def _below_follower_floor(lv: dict) -> bool:
+    """TradingView 작성자 팔로워가 collect_min_followers 미만인가. 모르면 False."""
+    floor = settings.get("collect_min_followers") or 0
+    fw = lv.get("author_followers")
+    return bool(floor and fw is not None and fw < floor
+                and (lv.get("source") or "tradingview") == "tradingview")
+
+
 def run_once(now: float | None = None) -> dict:
     """1회 체크. 반환 요약 dict (테스트/로그용)."""
     now = now if now is not None else time.time()
@@ -1196,6 +1204,12 @@ def run_once(now: float | None = None) -> dict:
                                 and _eff_low(l) <= l["entry_usd"] * usdt_krw]
                     if _reached:
                         _rep_pool = _reached
+                # 팔로워 하한 미달 글은 대표·승계 후보에서 뺀다(2027-01-01) — 안 빼면
+                # 같은 진입가의 정상 작성자 글까지 알림이 막힌다. 전원 미달이면 그대로
+                # 두고 아래 필터가 억제한다.
+                _ok_pool = [l for l in _rep_pool if not _below_follower_floor(l)]
+                if _ok_pool:
+                    _rep_pool = _ok_pool
                 rep = _rep(_rep_pool, current_usd)  # 재채점 기준 대표 선정
                 ids = [l["id"] for l in cluster]
                 kind = "touch" if touched else "preview"
@@ -1246,6 +1260,12 @@ def run_once(now: float | None = None) -> dict:
                         reverted_grade = grade_from_score((rep.get("score") or 0) + tp_penalty)
                         if meets_min_grade(reverted_grade, min_grade):
                             obs["suppressed_grade_tp_penalty_only"] += 1
+                # 팔로워 하한 (2027-01-01 대표 결정, collect_min_followers): 하한 도입 전에
+                # 수집돼 감시 중인 레벨도 같은 기준으로 알림에서 뺀다. 모르면 통과.
+                if send_ok and _below_follower_floor(rep):
+                    logger.info("[체크] %s 작성자 팔로워 %s명 - 하한 미달 알림 억제",
+                                coin, rep.get("author_followers"))
+                    send_ok = False
                 # 타임프레임 필터: 스캘핑/단타(4H 미만) 아이디어 제외.
                 # NULL(미명시)은 통과 — 대부분의 아이디어가 타임프레임을 밝히지 않으므로.
                 if send_ok:

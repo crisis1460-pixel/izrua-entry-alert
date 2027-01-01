@@ -59,6 +59,9 @@ _grading_neutralize.LADDER_PENALTY = 0
 # T22·T26d/e·T27b/e·T28c·T29g). 감점 자체의 검증은 test_grading.py V6A 와
 # 아래 DLY* 전용 블록이 전담한다 — 여기선 파이프라인 역학만 본다.
 settings.SETTINGS["grade_touch_delay_enabled"] = False
+# 2027-01-01 팔로워 하한 중립화 — 픽스처 다수가 followers=1·10 이라 억제 사유가 바뀐다.
+# 하한 자체는 아래 FF* 블록이 30 으로 켜고 검증한다.
+settings.SETTINGS["collect_min_followers"] = 0
 if os.path.exists(TEST_DB):
     os.remove(TEST_DB)
 # 발송 원장(2026-07-28)은 DB 밖 파일이라 DB 를 지워도 남는다 — 안 지우면 직전
@@ -1029,6 +1032,53 @@ price_check.run_once(now + 1315)
 row27d = _obs_row()
 check("T27e 대조군 - TP 없는 등급미달은 suppressed_grade 만 +1, tp_penalty_only 불변",
       row27d["suppressed_grade"] == 2 and row27d["suppressed_grade_tp_penalty_only"] == 1)
+
+# FF: 팔로워 하한(collect_min_followers) — 별도 DB 로 집계 손계산과 격리
+_FF_DB = "cache/_test_price_ff.db"
+for _p in (_FF_DB, _alert_ledger.ledger_path(_FF_DB)):
+    if os.path.exists(_p):
+        os.remove(_p)
+settings.SETTINGS["db_path"] = _FF_DB
+settings.SETTINGS["collect_min_followers"] = 30
+db.init_db(_FF_DB)
+
+
+def _ff_add(sym, entry, author, followers, score):
+    with db.connect(_FF_DB) as conn:
+        lv = dict(coin_symbol=sym, ticker=f"KRW-{sym}", direction="long", entry_usd=entry,
+                  sl_usd=entry * 0.94, tp_usd=entry * 1.15, rr=2.5, grade="B", score=score,
+                  author=author, author_followers=followers, author_hit_rate=0.7,
+                  author_hit_count=12, author_whitelisted=False, mcap_rank=20,
+                  mcap_tier_icon="🥇", post_url=f"https://tv.com/{author}",
+                  post_age_minutes=10, collected_at=now - 600, armed=1, armed_at=now - 600)
+        lv["signal_key"] = db.make_signal_key(sym, entry, author, author)
+        db.upsert_level(conn, lv)
+
+
+def _ff_run(price, t):
+    n = len(sent_messages)
+    fake["price"] = price * USDT_KRW
+    price_check.run_once(now + t)
+    return sent_messages[n:]
+
+
+fake["low"] = fake["high"] = fake["candles"] = None
+_ff_add("FFA", 5.0, "TinyA", 29, 62)
+check("FF1 팔로워 29명 단독 - 터치해도 무알림", _ff_run(4.995, 10) == [])
+_ff_add("FFB", 5.0, "EdgeB", 30, 62)
+check("FF2 팔로워 30명 - 알림 발송", len(_ff_run(4.995, 20)) == 1)
+_ff_add("FFC", 5.0, "UnknownC", None, 62)
+check("FF3 팔로워 미상 - 알림 발송", len(_ff_run(4.995, 30)) == 1)
+_ff_add("FFD", 5.0, "TinyD", 5, 90)
+_ff_add("FFD", 5.0, "GoodD", 500, 62)
+_ffm = _ff_run(4.995, 40)
+check("FF4 같은 진입가에 정상 작성자가 있으면 그 글이 대표로 발송",
+      len(_ffm) == 1 and "GoodD" in _ffm[0])
+settings.SETTINGS["db_path"] = TEST_DB
+settings.SETTINGS["collect_min_followers"] = 0
+for _p in (_FF_DB, _alert_ledger.ledger_path(_FF_DB)):
+    if os.path.exists(_p):
+        os.remove(_p)
 
 # T28: 필터는 통과했지만 텔레그램 발송 자체가 실패하는 경우 - 등급미달과는 다른
 # 사유로 별도 집계돼야 한다(둘 다 합치면 "왜 안 갔는지"를 못 가른다).
